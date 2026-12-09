@@ -1,0 +1,62 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.RelojesModel
+@{
+    ViewData["Title"] = "Relojes";
+    // El Enrolador solo ve la lista: sin editar, sin copias ni bloqueos.
+    bool soloLista = User.IsInRole(Asistencia.Datos.Entidades.Perfiles.Enrolador);
+}
+@if (!soloLista) { <a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a> }
+<div class="titulo-pagina">Relojes</div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div class="subtitulo">@(soloLista ? "Tocá un reloj para probar la conexión o ponerlo en hora." : "Tocá un reloj para cambiar sus datos o programar cada cuánto se descarga.")</div>
+    @if (!soloLista)
+    {
+    <div class="d-flex gap-2 mb-3">
+        <a asp-page="Copias" class="btn btn-outline-primary">Copia de seguridad</a>
+        <a asp-page="Bloqueos" class="btn btn-outline-primary">Bloqueo por baja</a>
+        <a asp-page="RelojEditar" class="btn btn-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("mas")" /> Nuevo reloj</a>
+    </div>
+    }
+</div>
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4"><label class="form-label" for="buscar">Buscar reloj</label><input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Nombre, IP o n.º de equipo" class="form-control" autofocus /></div>
+    <div class="col-auto"><button class="btn btn-outline-primary">Buscar</button></div>
+    @if (!string.IsNullOrWhiteSpace(Model.Buscar)) { <div class="col-auto"><a asp-page="Relojes" class="btn btn-link">Ver todos</a></div> }
+</form>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Dirección</th><th>Cómo llegan los datos</th><th>Última fichada</th><th>Hora del reloj</th><th class="num">Fichadas guardadas</th><th>Estado</th></tr></thead>
+        <tbody>
+        @if (Model.Relojes.Count == 0) { <tr><td colspan="7" class="sin-datos">No hay relojes@(string.IsNullOrWhiteSpace(Model.Buscar) ? "" : " con esa búsqueda").</td></tr> }
+        @foreach (var r in Model.Relojes)
+        {
+            var ultima = r.UltimaReloj > r.UltimaCronos || r.UltimaCronos == null ? r.UltimaReloj : r.UltimaCronos;
+            var horas = ultima == null ? (double?)null : (DateTime.Now - ultima.Value).TotalHours;
+            <tr>
+                <td>@if (soloLista) { <a asp-page="/Gestion/Reloj" asp-route-id="@r.Id" class="fw-semibold">@r.Nombre</a> } else { <a asp-page="RelojEditar" asp-route-id="@r.Id" class="fw-semibold">@r.Nombre</a> } <div class="ayuda">Equipo n.º @r.NumeroEquipo · @r.Tipo · @(r.Asignacion ?? "todas las asignaciones")</div></td>
+                <td><code>@r.Ip</code>@(r.Puerto != null ? $":{r.Puerto}" : "")@if (r.Firmware != null) { <div class="ayuda small" title="Modelo y firmware que informa el reloj">@r.Modelo @r.Firmware</div> }</td>
+                <td>
+                    @if (r.DescargaDirecta) { <span class="pastilla-origen" style="background:var(--ok-fondo);color:var(--ok)">Este sistema · @(r.IntervaloMinutos >= 60 ? $"cada {r.IntervaloMinutos / 60} h" : $"cada {r.IntervaloMinutos} min")@(r.DescargaDesde != null ? $", de {r.DescargaDesde:HH\\:mm} a {r.DescargaHasta:HH\\:mm}" : "")</span> }
+                    else if (r.UltimaReloj != null) { <span class="pastilla-origen">CSV manual</span> }
+                    @if (r.CronosId != null) { <span class="pastilla-origen">De Cronos</span> }
+                </td>
+                <td>@(ultima?.ToString("dd/MM/yyyy HH:mm") ?? "nunca")</td>
+                <td>
+                    @if (r.DesfaseSegundos is int d && r.DesfaseLeidoEn is DateTime leido)
+                    {
+                        <span class="estado @(Math.Abs(d) > RelojesModel.DesfaseAviso ? "atencion" : "ok")" title="Medido el @leido.ToString("dd/MM HH:mm")">@HoraReloj.Texto(d)</span>
+                        @if (r.PuestaEnHoraEn is DateTime pe) { <div class="ayuda small" title="@r.PuestaEnHoraResultado">Ajustado el @pe.ToString("dd/MM HH:mm")</div> }
+                    }
+                    else { <span class="ayuda">—</span> }
+                </td>
+                <td class="num">@r.Fichadas.ToString("N0")</td>
+                <td>
+                    @if (!r.Activo) { <span class="estado info">Inactivo</span> }
+                    else if (horas < Model.HorasAviso) { <span class="estado ok"><partial name="_Icono" model="@("ok")" /> Funcionando</span> }
+                    else { <span class="estado problema"><partial name="_Icono" model="@("falta")" /> Sin datos nuevos</span> }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

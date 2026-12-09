@@ -1,0 +1,184 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.EnviosModel
+@{
+    ViewData["Title"] = "Informes por mail";
+    var ed = Model.Editado;
+    string Titulo(string clave) => GeneradorInformes.Catalogo.FirstOrDefault(d => d.Clave == clave)?.Titulo ?? clave;
+    string Origen(string o) => o switch { OrigenCorreo.Programado => "Automático", OrigenCorreo.Manual => "Enviar ahora", _ => "Prueba" };
+}
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Informes por mail</div>
+<div class="subtitulo">Todos los informes que salen solos por correo, a quién llegan y los últimos mails enviados. Cada envío se puede editar, pausar o eliminar.</div>
+@if (!Model.CorreoConfigurado)
+{
+    <div class="alert alert-warning">Todavía no está configurado el correo. Un administrador tiene que completarlo en <a asp-page="Correo">Configuración → Correo</a>; mientras tanto los envíos quedan registrados pero no salen.</div>
+}
+
+<div class="bloque @(ed != null ? "border-primary" : "")" id="formulario">
+    <h2 class="h5 mb-3">@(ed != null ? $"Editar el envío de «{Titulo(ed.Informe)}»" : "Programar un envío")</h2>
+    <form method="post" asp-page-handler="@(ed != null ? "Guardar" : "Agregar")" class="row g-3 align-items-end">
+        @if (ed != null) { <input type="hidden" name="id" value="@ed.Id" /> }
+        <div class="col-md-4">
+            <label class="form-label">Informe</label>
+            <select name="Informe" class="form-select" id="informe" onchange="textosFrecuencia()">
+                @foreach (var d in GeneradorInformes.Catalogo.Where(d => d.Disponible))
+                {
+                    <option value="@d.Clave" selected="@(d.Clave == (ed?.Informe ?? Model.Nuevo))" data-sin-periodo="@(d.SinPeriodo ? "1" : "")">@d.Titulo</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label">Frecuencia</label>
+            <select name="Frecuencia" class="form-select" id="frecuencia" onchange="mostrarDia()">
+                <option value="DIARIA" selected="@(ed?.Frecuencia == "DIARIA")" data-con="Todos los días (con el día anterior)" data-sin="Todos los días (la situación de ese día)">Todos los días (con el día anterior)</option>
+                <option value="SEMANAL" selected="@(ed?.Frecuencia == "SEMANAL")" data-con="Una vez por semana (con la semana anterior)" data-sin="Una vez por semana (la situación de ese día)">Una vez por semana (con la semana anterior)</option>
+                <option value="MENSUAL" selected="@(ed?.Frecuencia == "MENSUAL")" data-con="Una vez por mes (con el mes anterior)" data-sin="Una vez por mes (la situación de ese día)">Una vez por mes (con el mes anterior)</option>
+            </select>
+        </div>
+        <div class="col-md-2" id="diaSemana" style="display:none">
+            <label class="form-label">Día</label>
+            <select name="DiaSemana" class="form-select">
+                @{ string[] nombresDia = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]; }
+                @for (int i = 1; i <= 7; i++) { <option value="@i" selected="@(ed?.DiaSemana == i)">@nombresDia[i - 1]</option> }
+            </select>
+        </div>
+        <div class="col-md-2" id="diaMes" style="display:none">
+            <label class="form-label">Día del mes</label>
+            <input type="number" name="DiaMes" min="1" max="28" value="@(ed?.DiaMes ?? 1)" class="form-control" />
+        </div>
+        <div class="col-md-2"><label class="form-label">Hora</label><input type="time" name="Hora" value="@((ed?.Hora ?? new TimeOnly(7, 0)).ToString("HH:mm"))" class="form-control" /></div>
+        <div class="col-md-3">
+            <label class="form-label">Sector</label>
+            <select name="SectorId" class="form-select">
+                <option value="">Todos los sectores</option>
+                @foreach (var s in Model.Sectores)
+                {
+                    <option value="@s.Id" selected="@((ed != null ? ed.SeccionId : Model.Sector) == s.Id)">@s.Descripcion</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-9"><label class="form-label">Enviar a</label><input name="Destinatarios" class="form-control" value="@ed?.Destinatarios" placeholder="rrhh@empresa.com.ar, jefe.planta@empresa.com.ar" /></div>
+        <div class="col-md-3 d-flex gap-2">
+            @if (ed != null)
+            {
+                <button class="btn btn-primary flex-fill text-nowrap">Guardar cambios</button>
+                <a asp-page="Envios" class="btn btn-outline-secondary">Cancelar</a>
+            }
+            else { <button class="btn btn-primary w-100">Programar</button> }
+        </div>
+    </form>
+</div>
+
+<h2 class="h5 mt-4 mb-2">Envíos programados <span class="ayuda fw-normal">(@Model.Envios.Count)</span></h2>
+@if (Model.Envios.Count == 0)
+{
+    <div class="ayuda mb-4">Todavía no hay ningún informe programado.</div>
+}
+else
+{
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Informe</th><th>Cuándo</th><th>A quién</th><th>Próximo</th><th>Último envío</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var p in Model.Envios)
+            {
+                <tr class="@(p.Activo ? "" : "no-laborable") @(p.Id == ed?.Id ? "table-active" : "")">
+                    <td class="fw-semibold">@(GeneradorInformes.Catalogo.FirstOrDefault(d => d.Clave == p.Informe)?.Titulo ?? p.Informe)
+                        <div class="ayuda fw-normal">@(p.Seccion?.Descripcion ?? "Todos los sectores")@(p.Activo ? "" : " · en pausa")</div></td>
+                    <td style="min-width: 12rem">@Asistencia.Web.Pages.Configuracion.EnviosModel.Describir(p)</td>
+                    <td class="small">@foreach (var d in Correo.Direcciones(p.Destinatarios)) { <div>@d</div> }</td>
+                    <td class="small text-nowrap">@(Asistencia.Web.Pages.Configuracion.EnviosModel.Proximo(p) is DateTime prox && prox != DateTime.MaxValue ? prox.ToString("ddd dd/MM HH:mm") : "—")</td>
+                    <td>
+                        @if (p.UltimoEnvioEn != null)
+                        {
+                            <div class="small">@p.UltimoEnvioEn.Value.ToString("dd/MM HH:mm")</div>
+                            <span class="estado @(p.UltimoOk ? "ok" : "problema") py-0" style="white-space: normal">@p.UltimoResultado</span>
+                        }
+                        else { <span class="ayuda">Todavía no se envió</span> }
+                    </td>
+                    <td>
+                        <div class="d-flex flex-column align-items-start gap-1 small">
+                            <a asp-page="Envios" asp-route-editar="@p.Id" asp-fragment="formulario" class="btn btn-link btn-sm p-0">editar</a>
+                            <form method="post" asp-page-handler="EnviarAhora"><input type="hidden" name="id" value="@p.Id" /><button class="btn btn-link btn-sm p-0 text-nowrap">enviar ahora</button></form>
+                            <form method="post" asp-page-handler="Pausar"><input type="hidden" name="id" value="@p.Id" /><button class="btn btn-link btn-sm p-0">@(p.Activo ? "pausar" : "reanudar")</button></form>
+                            <form method="post" asp-page-handler="Quitar" onsubmit="return confirm('¿Eliminar este envío? Deja de mandarse.')"><input type="hidden" name="id" value="@p.Id" /><button class="btn btn-link btn-sm p-0 text-danger">eliminar</button></form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.Direcciones.Count > 0)
+{
+    <h2 class="h5 mt-4 mb-2">Direcciones que reciben informes <span class="ayuda fw-normal">(@Model.Direcciones.Count)</span></h2>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Dirección</th><th>Qué recibe</th><th></th></tr></thead>
+            <tbody>
+            @foreach (var (dir, envios) in Model.Direcciones)
+            {
+                <tr>
+                    <td class="fw-semibold">@dir</td>
+                    <td class="small">@foreach (var p in envios) { <div>@Titulo(p.Informe) <span class="ayuda">· @(p.Seccion?.Descripcion ?? "Todos los sectores")@(p.Activo ? "" : " · en pausa")</span></div> }</td>
+                    <td class="text-nowrap">
+                        <form method="post" asp-page-handler="CambiarDireccion" class="d-inline" onsubmit="return pedirNueva(this)">
+                            <input type="hidden" name="direccion" value="@dir" /><input type="hidden" name="nueva" />
+                            <button class="btn btn-link btn-sm p-0">cambiar</button></form> ·
+                        <form method="post" asp-page-handler="QuitarDireccion" class="d-inline" onsubmit="return confirm('¿Sacar @dir de todos los envíos?')">
+                            <input type="hidden" name="direccion" value="@dir" /><button class="btn btn-link btn-sm p-0 text-danger">sacar de todos</button></form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+<h2 class="h5 mt-4 mb-2">Últimos mails enviados</h2>
+@if (Model.Historial.Count == 0)
+{
+    <div class="ayuda">Todavía no hay mails registrados. A partir de ahora queda constancia de cada uno, salga bien o mal.</div>
+}
+else
+{
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Cuándo</th><th>Qué</th><th>A quién</th><th>Resultado</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Historial)
+            {
+                <tr>
+                    <td class="small text-nowrap">@c.EnviadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>@c.Asunto<div class="ayuda">@Origen(c.Origen)@(c.Usuario != null ? $" · {c.Usuario}" : "")</div></td>
+                    <td class="small">@foreach (var d in Correo.Direcciones(c.Destinatarios)) { <div>@d</div> }</td>
+                    <td><span class="estado @(c.Ok ? "ok" : "problema") py-0">@(c.Ok ? "Enviado" : "Falló")</span>@if (!c.Ok) { <div class="ayuda">@c.Resultado</div> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <div class="ayuda mt-1">Se muestran los últimos @Model.Historial.Count.</div>
+}
+@section Scripts {
+<script>
+    // Los informes sin periodo (vencimientos, datos a corregir...) muestran la situacion del dia del envio, no "el dia anterior".
+    function textosFrecuencia() {
+        var inf = document.getElementById('informe'), sin = !!inf.options[inf.selectedIndex].dataset.sinPeriodo;
+        document.querySelectorAll('#frecuencia option').forEach(function (o) { o.textContent = sin ? o.dataset.sin : o.dataset.con; });
+    }
+    document.addEventListener('DOMContentLoaded', function () { textosFrecuencia(); mostrarDia(); });
+    function pedirNueva(f) {
+        var n = prompt('Nueva dirección para reemplazar a ' + f.direccion.value + ' en todos los envíos:', f.direccion.value);
+        if (!n || n.trim() === f.direccion.value) return false;
+        f.nueva.value = n.trim(); return true;
+    }
+    function mostrarDia() {
+        var f = document.getElementById('frecuencia').value;
+        document.getElementById('diaSemana').style.display = f === 'SEMANAL' ? '' : 'none';
+        document.getElementById('diaMes').style.display = f === 'MENSUAL' ? '' : 'none';
+    }
+</script>
+}

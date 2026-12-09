@@ -1,0 +1,31 @@
+@page
+@model Asistencia.Web.Pages.Usuarios.IndexModel
+@{ ViewData["Title"] = "Usuarios"; }
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><div class="titulo-pagina">Usuarios</div><div class="subtitulo mb-0">Personas que pueden entrar a este sistema.</div></div>
+    <a asp-page="Editar" class="btn btn-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("mas")" /> Nuevo usuario</a>
+</div>
+<div class="tabla mb-3">
+<table class="table table-hover">
+    <thead><tr><th>Usuario</th><th>Nombre</th><th>Perfil</th><th>Secciones</th><th>Último ingreso</th><th>Estado</th></tr></thead>
+    <tbody>
+    @foreach (var f in Model.Filas)
+    {
+        <tr>
+            <td><a asp-page="Editar" asp-route-id="@f.Usuario.Id" class="d-inline-flex align-items-center gap-2"><partial name="_Avatar" model="@(new Avatar(f.Usuario.Id, f.Usuario.FotoActualizada, f.Usuario.NombreCompleto))" /> @f.Usuario.UserName</a></td>
+            <td>@f.Usuario.NombreCompleto</td>
+            <td>@f.Perfil</td>
+            <td >@(Perfiles.VeTodo(f.Perfil) ? "Todas" : string.Join(", ", f.Usuario.Secciones.Select(s => s.Descripcion)))</td>
+            <td >@f.Usuario.UltimoIngreso?.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+            <td>@if (f.Usuario.Activo) { <span class="estado ok">Puede entrar</span> } else { <span class="estado info">Deshabilitado</span> }</td>
+        </tr>
+    }
+    </tbody>
+</table>
+</div>
+<dl class="bloque row mb-0">
+    <dt class="col-sm-2">Administrador</dt><dd class="col-sm-10">Todo, incluidos los usuarios.</dd>
+    <dt class="col-sm-2">RRHH</dt><dd class="col-sm-10">Todos los empleados: corrige fichadas y carga novedades.</dd>
+    <dt class="col-sm-2">Encargado</dt><dd class="col-sm-10">Solo sus sectores: ve y carga novedades por intervalo.</dd>
+    <dt class="col-sm-2">Consulta</dt><dd class="col-sm-10">Solo sus sectores, sin modificar nada.</dd>
+</dl>

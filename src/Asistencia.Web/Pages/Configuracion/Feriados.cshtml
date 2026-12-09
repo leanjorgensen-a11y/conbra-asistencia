@@ -1,0 +1,125 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.FeriadosModel
+@{ ViewData["Title"] = "Feriados"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Feriados</div>
+<div class="subtitulo">Los días feriados no cuentan como ausencia. Si un sector se toma el feriado otro día, el feriado se puede limitar a algunos sectores y cargar el otro día para los demás.</div>
+
+<div class="bloque">
+    <h2 class="h5">Agregar un feriado</h2>
+    <form method="post" asp-page-handler="Agregar" class="row g-3 align-items-end">
+        <div class="col-sm-4 col-md-3"><label class="form-label">Fecha</label><input type="date" name="Fecha" required class="form-control" /></div>
+        <div class="col-sm-8 col-md-6"><label class="form-label">Nombre</label><input name="Descripcion" required maxlength="60" placeholder="Ej.: Día del Empleado de Comercio" class="form-control" /></div>
+        <div class="col-md-3"><button class="btn btn-primary w-100">Agregar</button></div>
+        <div class="col-12">
+            <details>
+                <summary class="ayuda">Solo para algunos sectores (si no se marca ninguno, es para todos)</summary>
+                <partial name="_SeccionesFeriado" model='(Model.Secciones, "ag")' />
+            </details>
+        </div>
+    </form>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    @foreach (var a in Model.Anios)
+    {
+        <a class="chip @(a == Model.Anio ? "elegido" : "")" asp-route-Anio="@a">@a</a>
+    }
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Fecha</th><th>Feriado</th><th>Cómo se paga</th><th>Sectores</th><th>Origen</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Feriados.Count == 0)
+        {
+            <tr><td colspan="6" class="sin-datos">No hay feriados cargados para @Model.Anio.</td></tr>
+        }
+        @foreach (var f in Model.Feriados)
+        {
+            <tr class="@(f.Activo ? "" : "text-muted")">
+                <td class="text-nowrap fw-semibold text-capitalize @(f.Activo ? "" : "text-decoration-line-through")">@f.Fecha.ToString("dddd d 'de' MMMM")</td>
+                <td class="@(f.Activo ? "" : "text-decoration-line-through")">@f.Descripcion</td>
+                <td>@(f.PagaFeriado ? "Lo trabajado, como feriado" : "Como un día común")@(f.PagaNormales ? "; paga las horas aunque no trabaje" : "")</td>
+                <td>@Model.NombresSecciones(f)</td>
+                <td>
+                    @if (f.CronosId == null) { <span class="pastilla-origen">Cargado acá</span> }
+                    else if (!f.Activo) { <span class="pastilla-origen" title="Quitado por @f.ModificadoPor">De Cronos, quitado acá</span> }
+                    else if (!f.SincronizaCronos) { <span class="pastilla-origen" title="Editado por @f.ModificadoPor">De Cronos, editado acá</span> }
+                    else { <span class="pastilla-origen" title="Vino de Cronos">De Cronos</span> }
+                </td>
+                <td class="text-end text-nowrap">
+                    @if (f.Activo)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0" data-editar-feriado="@f.Id" data-fecha="@f.Fecha.ToString("yyyy-MM-dd")" data-nombre="@f.Descripcion" data-paga-feriado="@(f.PagaFeriado ? "1" : "0")" data-paga-normales="@(f.PagaNormales ? "1" : "0")" data-secciones="@string.Join(",", f.Secciones)">editar</button>
+                        <a asp-page="FeriadoCompensar" asp-route-id="@f.Id" class="btn btn-link btn-sm p-0 ms-2" title="Quien lo trabajó como día común y se toma otro día">compensar por persona</a>
+                        <form method="post" asp-page-handler="Quitar" asp-route-id="@f.Id" class="d-inline ms-2" onsubmit="return confirm('¿Quitar el feriado del @f.Fecha.ToString("dd/MM")? Ese día pasa a calcularse como un día común.')">
+                            <button class="btn btn-link btn-sm p-0 text-danger">quitar</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+
+@if (Model.Feriados.Any(f => f.Activo))
+{
+    <div class="bloque mt-3">
+        <h2 class="h5">Trasladar un feriado</h2>
+        <p class="ayuda">Cuando un sector trabaja el feriado como un día común y se lo toma otro día (por ejemplo el sábado, para tener el fin de semana entero): el día original se calcula como un día común para esos sectores y el día nuevo es feriado para ellos.</p>
+        <form method="post" asp-page-handler="Trasladar" class="row g-3 align-items-end" id="formTrasladar">
+            <div class="col-md-5"><label class="form-label" for="trasFeriado">Feriado</label>
+                <select id="trasFeriado" class="form-select" required onchange="document.getElementById('formTrasladar').action='?handler=Trasladar&id='+this.value">
+                    <option value="">Elegí el feriado</option>
+                    @foreach (var f in Model.Feriados.Where(f => f.Activo)) { <option value="@f.Id">@f.Fecha.ToString("dd/MM") · @f.Descripcion (@Model.NombresSecciones(f))</option> }
+                </select></div>
+            <div class="col-md-3"><label class="form-label" for="trasFecha">Se lo toman el</label><input type="date" id="trasFecha" name="nuevaFecha" required class="form-control" /></div>
+            <div class="col-md-4"><button class="btn btn-primary w-100">Trasladar</button></div>
+            <div class="col-12"><div class="ayuda">Sectores que se lo toman ese día:</div><partial name="_SeccionesFeriado" model='(Model.Secciones, "tr")' /></div>
+        </form>
+    </div>
+}
+
+<div class="modal fade" id="editarFeriado" tabindex="-1" aria-labelledby="editarFeriadoTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-fullscreen-sm-down">
+        <form method="post" asp-page-handler="Editar" id="formFeriado" class="modal-content">
+            <div class="modal-header"><h2 class="modal-title h5" id="editarFeriadoTitulo">Editar feriado</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-sm-5"><label class="form-label" for="efFecha">Fecha</label><input type="date" name="Fecha" id="efFecha" required class="form-control" /></div>
+                <div class="col-sm-7"><label class="form-label" for="efNombre">Nombre</label><input name="Descripcion" id="efNombre" required maxlength="60" class="form-control" /></div>
+                <div class="col-12">
+                    <div class="form-check"><input type="checkbox" name="PagaFeriado" value="true" id="efPagaFeriado" class="form-check-input" /><label for="efPagaFeriado" class="form-check-label">Lo trabajado ese día se paga como feriado</label></div>
+                    <div class="form-check"><input type="checkbox" name="PagaNormales" value="true" id="efPagaNormales" class="form-check-input" /><label for="efPagaNormales" class="form-check-label">Paga las horas normales aunque no trabaje</label></div>
+                </div>
+                <div class="col-12">
+                    <div class="form-label">Sectores (si no se marca ninguno, es para todos)</div>
+                    <partial name="_SeccionesFeriado" model='(Model.Secciones, "ef")' />
+                </div>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-link" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var el = document.getElementById('editarFeriado'), ventana = new bootstrap.Modal(el), form = document.getElementById('formFeriado');
+        var base = form.getAttribute('action');
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-editar-feriado]'); if (!b) return;
+            form.action = base + (base.indexOf('?') >= 0 ? '&' : '?') + 'id=' + b.dataset.editarFeriado;
+            document.getElementById('efFecha').value = b.dataset.fecha;
+            document.getElementById('efNombre').value = b.dataset.nombre;
+            document.getElementById('efPagaFeriado').checked = b.dataset.pagaFeriado === '1';
+            document.getElementById('efPagaNormales').checked = b.dataset.pagaNormales === '1';
+            var marcadas = (b.dataset.secciones || '').split(',');
+            form.querySelectorAll('input[name=Secciones]').forEach(function (c) { c.checked = marcadas.indexOf(c.value) >= 0; });
+            ventana.show();
+        });
+    })();
+</script>
+}

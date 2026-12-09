@@ -1,0 +1,164 @@
+@page
+@model Asistencia.Web.Pages.Gestion.IndexModel
+@using Asistencia.Datos.Calculo
+@using Asistencia.Datos.Entidades
+@{
+    ViewData["Title"] = "Gestión de relojes";
+    bool esAdmin = User.IsInRole(Perfiles.Administrador);
+    string Clase(string estado) => estado switch
+    {
+        EstadoAcceso.Abierto => "atencion",
+        EstadoAcceso.Abriendo or EstadoAcceso.Cerrando => "info",
+        EstadoAcceso.Cerrado or EstadoAcceso.Cancelado => "ok",
+        _ => "problema",
+    };
+}
+<div class="titulo-pagina">Gestión de relojes</div>
+<div class="subtitulo">
+    Para enrolar en un local: <b>Abrir</b> le pone al administrador del reloj (@AccesoAdmin.Administrador) un PIN de @AccesoAdmin.DigitosApertura dígitos para dictarle al encargado.
+    Si el reloj no tiene el @AccesoAdmin.Administrador (reloj nuevo o reseteado), Asis lo crea como administrador.
+    Tarda unos segundos. Cuando el encargado termina, <b>Cerrar</b> le pone otro PIN que nadie conoce; si nadie lo cierra, se cierra solo al vencer. Al cerrar se bajan las fichadas del reloj.
+</div>
+
+@if (Model.EnrolamientosPendientes.Count > 0)
+{
+    <details class="bloque py-2">
+        <summary class="fw-semibold">Falta enrolar en el reloj: <span class="estado atencion">@Model.PersonasPendientes @(Model.PersonasPendientes == 1 ? "persona" : "personas") en @Model.EnrolamientosPendientes.Count @(Model.EnrolamientosPendientes.Count == 1 ? "reloj" : "relojes")</span></summary>
+        @foreach (var (relojPendiente, empleadosPendientes) in Model.EnrolamientosPendientes)
+        {
+            <div class="mt-3">
+                <div class="fw-semibold">@relojPendiente.Nombre <span class="ayuda fw-normal">· @empleadosPendientes.Count @(empleadosPendientes.Count == 1 ? "persona" : "personas")</span></div>
+                <ul class="list-unstyled mb-0 ms-3">
+                    @foreach (var emp in empleadosPendientes)
+                    {
+                        <li class="mb-1"><a asp-page="/Enrolamiento" asp-route-id="@emp.Id">@emp.Apellido, @emp.Nombre</a> <span class="ayuda">· número <strong>@emp.NumeroReloj</strong> · legajo @emp.Legajo</span></li>
+                    }
+                </ul>
+            </div>
+        }
+        <p class="ayuda mt-2 mb-0">Altas de Central y de sucursales con la orden pendiente. Salen solas con la primera fichada en ese reloj; en la orden se puede imprimir o marcar "ya lo enrolé".</p>
+    </details>
+}
+
+@if (Model.Revelado is var (relojRevelado, pinRevelado, desdeRevelado))
+{
+    <div class="bloque d-flex align-items-center gap-3">
+        <span class="estado atencion"><partial name="_Icono" model="@("llave")" /> PIN actual del @AccesoAdmin.Administrador en @relojRevelado</span>
+        <code class="fs-4">@pinRevelado</code>
+        <span class="ayuda">Puesto por Asis el @desdeRevelado?.ToString("dd/MM/yyyy HH:mm"). Quedó registrado en la auditoría que lo viste.</span>
+    </div>
+}
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-4"><label class="form-label" for="buscar">Buscar reloj</label><input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Nombre o IP" class="form-control" /></div>
+    <div class="col-auto"><button class="btn btn-outline-primary">Buscar</button></div>
+</form>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Menú de administrador</th><th>PIN para el encargado</th><th>Última descarga</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Relojes.Count == 0) { <tr><td colspan="5" class="sin-datos">No hay relojes de locales (A300) activos@(string.IsNullOrWhiteSpace(Model.Buscar) ? "" : " con esa búsqueda").</td></tr> }
+        @foreach (var f in Model.Relojes)
+        {
+            var r = f.Reloj;
+            var a = f.Acceso;
+            <tr>
+                <td class="fw-semibold">@r.Nombre <div class="ayuda small">@r.Ip · equipo @r.NumeroEquipo · @(f.Asignacion ?? "sin asignación")</div></td>
+                <td>
+                    @if (a != null)
+                    {
+                        <span class="estado @Clase(a.Estado)">@AccesoAdmin.Texto(a.Estado)</span>
+                        @if (a.Estado == EstadoAcceso.Abierto) { <span class="ayuda small"> hasta las @a.VenceEn.ToString("HH:mm")</span> }
+                        <div class="ayuda small">Pedido por @a.PedidoPor a las @a.PedidoEn.ToString("HH:mm")@(a.Motivo != null ? $" · {a.Motivo}" : "")</div>
+                        @if (a.Resultado != null) { <div class="ayuda small">@a.Resultado</div> }
+                    }
+                    else
+                    {
+                        <span class="estado ok">Cerrado</span>
+                        @if (f.Ultimo is RelojAcceso u)
+                        {
+                            <div class="ayuda small">Último: @AccesoAdmin.Texto(u.Estado).ToLowerInvariant() el @((u.CerradoEn ?? u.PedidoEn).ToString("dd/MM HH:mm"))@(u.Estado == EstadoAcceso.NoAbrio ? $" · {u.Resultado}" : "")</div>
+                        }
+                    }
+                </td>
+                <td>
+                    @if (f.Pin != null)
+                    {
+                        <code class="fs-4">@f.Pin</code>
+                        @if (a!.Estado == EstadoAcceso.Abriendo) { <div class="ayuda small">Se está grabando en el reloj (unos segundos): ya lo podés dictar.</div> }
+                    }
+                    else { <span class="ayuda">—</span> }
+                </td>
+                <td>@(r.UltimaDescargaEn?.ToString("dd/MM HH:mm") ?? "—") @if (r.UltimaDescargaEn != null && !r.UltimaDescargaOk) { <span class="estado problema" title="@r.UltimaDescargaResultado">falló</span> }</td>
+                <td class="text-end">
+                    @if (a == null)
+                    {
+                        <form method="post" asp-page-handler="Abrir" asp-route-buscar="@Model.Buscar" class="d-flex gap-1 justify-content-end align-items-center"
+                              onsubmit="return confirm('¿Abrir el menú de administrador de @r.Nombre?')">
+                            <input type="hidden" name="relojId" value="@r.Id" />
+                            <input name="motivo" maxlength="200" placeholder="Para qué (opcional)" class="form-control form-control-sm" style="width: 12rem" />
+                            <select name="minutos" class="form-select form-select-sm" style="width: 7rem" title="Se cierra solo después de">
+                                @foreach (var m in AccesoAdmin.Duraciones)
+                                {
+                                    <option value="@m" selected="@(m == AccesoAdmin.DuracionPorDefecto)">@(m < 60 ? $"{m} min" : $"{m / 60} h")</option>
+                                }
+                            </select>
+                            <button class="btn btn-primary btn-sm">Abrir</button>
+                        </form>
+                    }
+                    else if (a.Estado is EstadoAcceso.Abriendo or EstadoAcceso.Abierto)
+                    {
+                        <form method="post" asp-page-handler="Cerrar" asp-route-buscar="@Model.Buscar" onsubmit="return confirm('¿Cerrar el menú de @r.Nombre? El PIN del encargado deja de servir.')">
+                            <input type="hidden" name="accesoId" value="@a.Id" />
+                            <button class="btn btn-outline-danger btn-sm">@(a.Estado == EstadoAcceso.Abriendo && a.Intentos == 0 ? "Cancelar" : "Cerrar")</button>
+                        </form>
+                    }
+                    @if (esAdmin && r.PinAdminEn != null && a == null)
+                    {
+                        <form method="post" asp-page-handler="VerPin" asp-route-buscar="@Model.Buscar" class="mt-1" onsubmit="return confirm('¿Ver el PIN actual del administrador de @r.Nombre? Queda registrado en la auditoría.')">
+                            <input type="hidden" name="relojId" value="@r.Id" />
+                            <button class="btn btn-link btn-sm p-0">Ver PIN actual</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5 mt-4">Últimos accesos</h2>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Pedido</th><th>Abierto</th><th>Cerrado</th><th>Estado</th></tr></thead>
+        <tbody>
+        @if (Model.Historial.Count == 0) { <tr><td colspan="5" class="sin-datos">Todavía no se abrió ningún reloj desde Asis.</td></tr> }
+        @foreach (var (h, nombre) in Model.Historial)
+        {
+            <tr>
+                <td class="fw-semibold">@nombre @if (h.Motivo != null) { <div class="ayuda small">@h.Motivo</div> }</td>
+                <td>@h.PedidoEn.ToString("dd/MM HH:mm") <div class="ayuda small">@h.PedidoPor</div></td>
+                <td>@(h.AbiertoEn?.ToString("dd/MM HH:mm") ?? "—")</td>
+                <td>@(h.CerradoEn?.ToString("dd/MM HH:mm") ?? "—") @if (h.CerradoPor != null) { <div class="ayuda small">@h.CerradoPor</div> }</td>
+                <td><span class="estado @Clase(h.Estado)">@AccesoAdmin.Texto(h.Estado)</span> @if (h.Resultado != null) { <div class="ayuda small">@h.Resultado</div> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    @if (Model.HayEnCurso)
+    {
+        @* Mientras el conector abre o cierra, la pagina se actualiza sola. *@
+        <script>
+            (function esperar() {
+                setTimeout(function () {
+                    if (document.querySelector('input:focus, select:focus')) esperar();
+                    else location.href = location.pathname + location.search; // GET: no repite un envio
+                }, 2000);
+            })();
+        </script>
+    }
+}

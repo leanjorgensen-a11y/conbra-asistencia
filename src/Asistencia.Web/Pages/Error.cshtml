@@ -1,0 +1,5 @@
+@page
+@model ErrorModel
+@{ ViewData["Title"] = "Error"; }
+<h1 class="h4 text-danger">Ocurrió un error</h1>
+<p>No se pudo completar la operación. Si se repite, avisar a sistemas con este código: <code>@Model.RequestId</code></p>

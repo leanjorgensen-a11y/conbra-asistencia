@@ -1,0 +1,63 @@
+@page "{id:int}"
+@model Asistencia.Web.Pages.Sanciones.ImprimirModel
+@using Asistencia.Datos.Entidades
+@inject Asistencia.Datos.ConfiguracionSistema Configuracion
+@{
+    Layout = null;
+    var cfg = await Configuracion.ObtenerAsync();
+    var s = Model.Sancion; var e = Model.Empleado;
+    var ar = new System.Globalization.CultureInfo("es-AR");
+}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@TipoSancion.Nombres[s.Tipo] - @e.Apellido, @e.Nombre</title>
+    <style>
+        @@page { size: A4; margin: 18mm; }
+        body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1d2733; background: #f3f4f6; margin: 0; }
+        .hoja { max-width: 180mm; margin: 0 auto; padding: 16px; }
+        .acciones { display: flex; justify-content: space-between; margin-bottom: 12px; }
+        .acciones button { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 0; background: #4338ca; color: #fff; cursor: pointer; }
+        .papel { background: #fff; border: 1px solid #cfd4dc; border-radius: 8px; padding: 22px 26px; font-size: 13.5px; line-height: 1.55; }
+        .cabecera { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1d2733; padding-bottom: 8px; margin-bottom: 14px; }
+        .cabecera img { max-height: 36px; }
+        .empresa { font-weight: 700; font-size: 16px; }
+        .titulo { font-weight: 700; font-size: 16px; text-align: right; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; }
+        td, th { border: 1px solid #cfd4dc; padding: 5px 7px; text-align: left; }
+        th { background: #f1f3f6; font-weight: 600; width: 20%; }
+        .texto { white-space: pre-line; }
+        .firmas { display: flex; gap: 40px; margin-top: 70px; }
+        .firmas div { flex: 1; border-top: 1px solid #1d2733; text-align: center; padding-top: 4px; font-size: 11.5px; }
+        .notificado { margin-top: 26px; font-size: 12px; }
+        @@media print { body { background: #fff; } .acciones { display: none; } .hoja { padding: 0; } .papel { border: 0; padding: 0; } }
+    </style>
+</head>
+<body>
+<div class="hoja">
+    <div class="acciones"><a href="/Sanciones/Ficha/@e.Id">&larr; Volver</a><button onclick="window.print()">Imprimir / guardar como PDF</button></div>
+    <div class="papel">
+        <div class="cabecera">
+            <div>
+                @if (cfg.LogoBase64 != null) { <img src="/Marca?handler=Logo" alt="" /> }
+                else { <span class="empresa">@(string.IsNullOrEmpty(cfg.NombreEmpresa) ? cfg.NombreProducto : cfg.NombreEmpresa)</span> }
+            </div>
+            <div class="titulo">@TipoSancion.Nombres[s.Tipo]<br /><span style="font-weight:400; font-size:12.5px">@s.Fecha.ToString("dddd d 'de' MMMM 'de' yyyy", ar)</span></div>
+        </div>
+        <table>
+            <tr><th>Empleado</th><td>@e.Apellido, @e.Nombre</td><th style="width:12%">Legajo</th><td style="width:14%">@e.Legajo</td></tr>
+            <tr><th>Sector</th><td>@e.Seccion?.Descripcion</td><th>CUIL</th><td>@e.Cuil</td></tr>
+            <tr><th>Motivo</th><td colspan="3">@s.Motivo</td></tr>
+            @if (s.Dias > 0)
+            {
+                <tr><th>Días de sanción</th><td colspan="3">@s.Dias @(s.Dias == 1 ? "día" : "días"), desde el @s.Desde?.ToString("dddd d 'de' MMMM", ar) hasta el @s.Hasta?.ToString("dddd d 'de' MMMM 'de' yyyy", ar), inclusive</td></tr>
+            }
+        </table>
+        @if (s.Texto != null) { <div class="texto">@s.Texto</div> }
+        <div class="notificado">Me notifico. Lugar y fecha: ............................................................</div>
+        <div class="firmas"><div>Firma y aclaración del empleado</div><div>Firma por la empresa</div></div>
+    </div>
+</div>
+</body>
+</html>

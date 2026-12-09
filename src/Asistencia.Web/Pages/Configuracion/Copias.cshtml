@@ -1,0 +1,125 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.CopiasModel
+@using Asistencia.Datos.Calculo
+@{
+    ViewData["Title"] = "Copia de seguridad";
+    bool esAdmin = User.IsInRole(Perfiles.Administrador);
+    string Faltan(Dictionary<string, int> f) => f.Count == 0 ? "—" : string.Join(" · ", new[] { (TipoPlantilla.Cara, "cara"), (TipoPlantilla.Huella, "huellas"), (TipoPlantilla.Tarjeta, "tarjeta"), (TipoPlantilla.Clave, "clave") }
+        .Where(t => f.ContainsKey(t.Item1)).Select(t => $"{t.Item2}: {f[t.Item1]}"));
+}
+<a asp-page="Relojes" class="volver" data-volver>&larr; Volver a relojes</a>
+<div class="titulo-pagina">Copia de seguridad de los relojes</div>
+<div class="subtitulo">Asis guarda una copia de la cara, las huellas, la tarjeta y la clave de cada persona activa. Si un reloj se rompe, lo borran o se cambia,
+    se lo vuelve a cargar desde acá sin enrolar a nadie. El Conector copia a Asis lo que falta cada 10 minutos (de lo que se enroló hoy, apenas la persona ficha)
+    y, a quien se le agrega un reloj en su orden de enrolamiento, le copia su cara a ese reloj. Nunca se pisa nada que el reloj ya tiene ni se tocan el 1, el 6666 o los administradores.</div>
+
+<div class="bloque d-flex flex-wrap gap-4">
+    <div><span class="fw-semibold">En Asis:</span>
+        @(Model.EnAsis.GetValueOrDefault(TipoPlantilla.Cara)) personas con cara · @(Model.EnAsis.GetValueOrDefault(TipoPlantilla.Huella)) con huellas ·
+        @(Model.EnAsis.GetValueOrDefault(TipoPlantilla.Tarjeta)) con tarjeta · @(Model.EnAsis.GetValueOrDefault(TipoPlantilla.Clave)) con clave</div>
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Lista de enrolados</th><th class="num">Activas</th><th>Copia en Asis</th><th>Falta copia de</th><th>Última copia a Asis</th><th>Al reloj</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Relojes)
+        {
+            <tr class="@(r.Reloj.Id == Model.Reloj ? "table-active" : "")">
+                <td><a asp-route-reloj="@r.Reloj.Id" class="fw-semibold">@r.Reloj.Nombre</a></td>
+                <td>
+                    @(r.Reloj.UsuariosLeidosEn?.ToString("dd/MM HH:mm") ?? "todavía no se leyó")
+                    @if (r.Reloj.ListaRechazada) { <div><span class="estado problema">Vino casi vacía</span></div> }
+                    else { <div class="ayuda small">@r.Reloj.UsuariosResultado</div> }
+                </td>
+                <td class="num">@r.Activos</td>
+                <td>
+                    @if (r.Activos == 0) { <span class="ayuda">—</span> }
+                    else if (r.Completos == r.Activos) { <span class="estado ok"><partial name="_Icono" model="@("ok")" /> Todos (@r.Activos)</span> }
+                    else { <span class="estado atencion">@r.Completos de @r.Activos</span> }
+                </td>
+                <td>@Faltan(r.Faltan)</td>
+                <td>@(r.Reloj.RespaldoEn?.ToString("dd/MM HH:mm") ?? "—") <div class="ayuda small">@r.Reloj.RespaldoResultado</div></td>
+                <td>
+                    @if (r.Pendientes == 0) { <span class="ayuda">—</span> }
+                    else { <span class="text-nowrap">@r.Pendientes pendientes</span> @if (r.ConError > 0) { <div class="ayuda small text-danger">@r.ConError con error (se reintenta)</div> } }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@if (Model.Elegido is { } e)
+{
+    <h2 class="h5 mt-4">@e.Reloj.Nombre</h2>
+    @if (e.Reloj.ListaRechazada)
+    {
+        <div class="alert alert-danger">
+            La última lista de este reloj vino casi vacía: <strong>@e.Reloj.UsuariosResultado</strong>
+            Se conserva la lista anterior (@e.Activos personas activas) para poder restaurarlo. Si el reloj se borró o se cambió, restauralo.
+            Si se vació a propósito, aceptá la lista nueva.
+        </div>
+    }
+    @if (esAdmin)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <form method="post" asp-page-handler="Restaurar" asp-route-reloj="@e.Reloj.Id"
+                  onsubmit="return confirm('¿Restaurar @e.Reloj.Nombre desde Asis? Se le escriben @e.ARestaurar credenciales de @e.PersonasARestaurar personas activas, sin pisar lo que ya tiene. Las bajas y los números que no son de nadie no se restauran.')">
+                <button class="btn btn-primary btn-sm" @(e.ARestaurar == 0 ? "disabled" : "")>Restaurar desde Asis (@e.PersonasARestaurar personas)</button>
+            </form>
+            @if (e.Reloj.ListaRechazada)
+            {
+                <form method="post" asp-page-handler="AceptarLista" asp-route-reloj="@e.Reloj.Id"
+                      onsubmit="return confirm('¿Aceptar la lista nueva? Reemplaza a la anterior y ya no se va a poder restaurar a partir de ella.')">
+                    <button class="btn btn-outline-danger btn-sm">Aceptar la lista nueva</button>
+                </form>
+            }
+            <form method="post" asp-page-handler="Leer" asp-route-reloj="@e.Reloj.Id">
+                <button class="btn btn-outline-primary btn-sm">Volver a leer el reloj</button>
+            </form>
+        </div>
+        <div class="ayuda mb-3">Si el reloj es nuevo, primero cargá su IP en Relojes y, para entrar al menú, volvé a crear el administrador 6666 (script admin_pin.ps1).</div>
+    }
+
+    <h3 class="h6 mt-3">Sin copia completa en Asis <span class="ayuda fw-normal">(@e.SinCopia.Count)</span></h3>
+    <div class="ayuda mb-2">Si este reloj se pierde, a estas personas hay que volver a enrolarles lo que falta. El Conector lo va copiando solo; si alguien queda acá, revisá el resultado de la última copia.</div>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Persona</th><th class="num">N.º reloj</th><th>Falta en Asis</th></tr></thead>
+            <tbody>
+            @if (e.SinCopia.Count == 0) { <tr><td colspan="3" class="sin-datos">Asis tiene todo lo de este reloj.</td></tr> }
+            @foreach (var p in e.SinCopia)
+            {
+                <tr><td><a asp-page="/Empleado" asp-route-id="@p.EmpleadoId" class="fw-semibold">@p.Nombre</a></td><td class="num">@p.Numero</td><td>@p.Falta</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+
+    <h3 class="h6 mt-4">Copias desde Asis a este reloj</h3>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Pedida</th><th>Persona</th><th>Credencial</th><th>Motivo</th><th>Estado</th></tr></thead>
+            <tbody>
+            @if (Model.Ultimas.Count == 0) { <tr><td colspan="5" class="sin-datos">Todavía no se copió nada a este reloj.</td></tr> }
+            @foreach (var c in Model.Ultimas)
+            {
+                <tr>
+                    <td>@c.PedidoEn.ToString("dd/MM HH:mm") <div class="ayuda small">@c.PedidoPor</div></td>
+                    <td><a asp-page="/Empleado" asp-route-id="@c.EmpleadoId">@c.Persona</a></td>
+                    <td>@c.Credencial</td>
+                    <td>@(c.Motivo == MotivoCopia.Restauracion ? "Restauración" : "Orden de enrolamiento")</td>
+                    <td>
+                        @if (c.HechaEn is DateTime h) { <span class="estado ok">@h.ToString("dd/MM HH:mm")</span> }
+                        else if (c.Cancelado) { <span class="estado info">No se hace</span> }
+                        else if (c.Intentos > 0) { <span class="estado atencion">Reintentando (@c.Intentos)</span> }
+                        else { <span class="estado info">Pendiente</span> }
+                        @if (c.Resultado != null) { <div class="ayuda small">@c.Resultado</div> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

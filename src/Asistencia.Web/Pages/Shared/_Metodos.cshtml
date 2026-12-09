@@ -1,0 +1,16 @@
+@model IReadOnlySet<string>
+@* Con que ficha la persona: cara, huella, tarjeta y clave. En color lo que tiene guardado en Asis; en gris lo que no. *@
+@{
+    var metodos = new (string Tipo, string Icono, string Nombre)[]
+    {
+        (TipoPlantilla.Cara, "cara", "Cara"), (TipoPlantilla.Huella, "huella", "Huella"),
+        (TipoPlantilla.Tarjeta, "tarjeta", "Tarjeta"), (TipoPlantilla.Clave, "clave", "Clave (PIN)"),
+    };
+}
+<span class="metodos">
+    @foreach (var m in metodos)
+    {
+        bool tiene = Model.Contains(m.Tipo);
+        <span class="metodo @(tiene ? "tiene" : "")" title="@m.Nombre: @(tiene ? "enrolado" : "no enrolado")"><partial name="_Icono" model="@m.Icono" /><span class="visually-hidden">@m.Nombre @(tiene ? "sí" : "no")</span></span>
+    }
+</span>

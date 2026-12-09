@@ -1,0 +1,38 @@
+@page
+@{
+    ViewData["Title"] = "Informes";
+    bool puedeProgramar = (await Autorizacion.AuthorizeAsync(User, Politicas.CorregirFichadas)).Succeeded;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div>
+        <div class="titulo-pagina">Informes</div>
+        <div class="subtitulo">Elegí un informe. Todos se pueden bajar a Excel, imprimir o recibir por correo.</div>
+    </div>
+    @if (puedeProgramar)
+    {
+        <a asp-page="/Configuracion/Envios" class="btn btn-outline-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("calendario")" /> Envíos por correo</a>
+    }
+</div>
+<div class="row g-3">
+    @foreach (var d in GeneradorInformes.Catalogo)
+    {
+        <div class="col-md-6 col-xl-4">
+            @if (d.Disponible)
+            {
+                <a class="tarjeta-dato" asp-page="@(d.Clave == "planilla" ? "Planilla" : "Ver")" asp-route-informe="@d.Clave" style="border-left-color: var(--primario)">
+                    <div class="d-flex align-items-center gap-2 fs-5 fw-semibold mb-1"><partial name="_Icono" model="@d.Icono" /> @d.Titulo</div>
+                    <div class="ayuda">@d.Descripcion</div>
+                    <div class="accion">Ver informe <partial name="_Icono" model="@("flecha")" /></div>
+                </a>
+            }
+            else
+            {
+                <div class="tarjeta-dato" style="opacity:.65">
+                    <div class="d-flex align-items-center gap-2 fs-5 fw-semibold mb-1"><partial name="_Icono" model="@d.Icono" /> @d.Titulo</div>
+                    <div class="ayuda">@d.Descripcion</div>
+                    <div class="mt-1"><span class="pastilla-origen">Próximamente</span></div>
+                </div>
+            }
+        </div>
+    }
+</div>

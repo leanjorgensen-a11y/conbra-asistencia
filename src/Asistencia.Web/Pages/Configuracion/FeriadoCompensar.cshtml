@@ -1,0 +1,41 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.FeriadoCompensarModel
+@{ ViewData["Title"] = "Feriado compensado"; var f = Model.Feriado; }
+<a asp-page="Feriados" asp-route-Anio="@f.Fecha.Year" class="volver" data-volver>&larr; Volver a feriados</a>
+<div class="titulo-pagina">Feriado compensado: @f.Fecha.ToString("dddd d 'de' MMMM") · @f.Descripcion</div>
+<div class="subtitulo">Quien trabajó el feriado como un día común y se toma otro día a cambio (por ejemplo el sábado, para tener el fin de semana entero). Para esas personas el feriado se calcula como un día normal y el día que se toman es su feriado: no se descuenta, y si lo trabajan se paga como feriado. A los demás les queda el feriado como siempre.</div>
+
+<form method="post">
+    <div class="bloque">
+        <div class="row g-3 align-items-end">
+            <div class="col-sm-4 col-md-3"><label class="form-label" for="compensa">Se lo toman el</label><input type="date" id="compensa" name="compensa" value="@Model.CompensaSugerido.ToString("yyyy-MM-dd")" required class="form-control" /></div>
+            <div class="col-sm-4 col-md-3"><button class="btn btn-primary w-100">Guardar a los marcados</button></div>
+            <div class="col-sm-4 col-md-3"><button type="button" class="btn btn-link" onclick="document.querySelectorAll('input[name=empleados]').forEach(c => c.checked = !c.disabled)">marcar a todos</button></div>
+        </div>
+    </div>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th></th><th>Persona</th><th>Sector</th><th>Fichadas del feriado</th><th>Estado</th></tr></thead>
+            <tbody>
+            @if (Model.Candidatos.Count == 0) { <tr><td colspan="5" class="sin-datos">Nadie fichó ese feriado.</td></tr> }
+            @foreach (var c in Model.Candidatos)
+            {
+                <tr>
+                    <td><input type="checkbox" name="empleados" value="@c.Empleado.Id" class="form-check-input" id="emp@(c.Empleado.Id)" checked="@(c.Compensado != null)" /></td>
+                    <td><label for="emp@(c.Empleado.Id)">@c.Empleado.Apellido, @c.Empleado.Nombre</label> <span class="ayuda small">@c.Empleado.Legajo</span></td>
+                    <td>@c.Empleado.Seccion?.Descripcion</td>
+                    <td class="text-nowrap">@(string.IsNullOrEmpty(c.Fichadas) ? "—" : c.Fichadas)</td>
+                    <td>
+                        @if (c.Compensado != null)
+                        {
+                            <span class="estado ok py-0">se toma el @c.Compensado.Compensa.ToString("ddd dd/MM")</span>
+                            <button class="btn btn-link btn-sm p-0 ms-1 text-danger" formaction="?handler=Quitar&id=@f.Id&compensado=@c.Compensado.Id" formnovalidate>quitar</button>
+                        }
+                        else { <span class="ayuda">feriado normal</span> }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</form>

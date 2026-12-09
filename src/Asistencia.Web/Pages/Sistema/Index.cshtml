@@ -1,0 +1,110 @@
+@page
+@model Asistencia.Web.Pages.Sistema.IndexModel
+@using Asistencia.Web.Servicios
+@{
+    ViewData["Title"] = "Estado del sistema";
+    var criticas = Model.Alertas.Where(a => a.Nivel == EstadoSistema.Nivel.Critico).ToList();
+    var atencion = Model.Alertas.Where(a => a.Nivel == EstadoSistema.Nivel.Atencion).ToList();
+    var ultimo = Model.Respaldos.FirstOrDefault();
+    bool esAdmin = User.IsInRole(Asistencia.Datos.Entidades.Perfiles.Administrador);
+}
+<div class="titulo-pagina">Estado del sistema</div>
+<div class="subtitulo">Lo que hay que mirar ya, los respaldos de la base y las veces que el servidor estuvo apagado. Solo lo ven los administradores.</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(criticas.Count > 0 ? "problema" : "ok")" href="#anomalias">
+            <div class="numero">@criticas.Count</div><div class="etiqueta">Anomalías críticas</div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(atencion.Count > 0 ? "atencion" : "ok")" href="#anomalias">
+            <div class="numero">@atencion.Count</div><div class="etiqueta">Para revisar</div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(ultimo == null || DateTime.Now - ultimo.Fecha > EstadoSistema.RespaldoVencido || ultimo.NasOk == false ? "problema" : "ok")" href="#respaldos">
+            <div class="numero">@(ultimo == null ? "—" : Asistencia.Web.Pages.IndexModel.Hace(DateTime.Now - ultimo.Fecha))</div><div class="etiqueta">Último respaldo</div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(Model.Disponibilidad < 0.99 ? "atencion" : "ok")" href="#cortes">
+            <div class="numero">@Model.Disponibilidad.ToString("P1")</div><div class="etiqueta">Servidor encendido (30 días)</div>
+        </a>
+    </div>
+</div>
+@if (Model.Conector is { } con)
+{
+    <p class="ayuda">Conector: última señal @Asistencia.Web.Pages.IndexModel.Hace(DateTime.Now - con.UltimoEn) · funcionando desde el @con.IniciadoEn.ToString("dd/MM HH:mm") · servidor encendido desde el @con.EquipoIniciadoEn.ToString("dd/MM HH:mm").</p>
+}
+
+<h2 class="h5 mt-4" id="anomalias">Anomalías</h2>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Nivel</th><th>Dónde</th><th>Qué pasa</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Alertas.Count == 0) { <tr><td colspan="4" class="sin-datos">Todo en orden.</td></tr> }
+        @foreach (var a in Model.Alertas)
+        {
+            <tr>
+                <td>@if (a.Nivel == EstadoSistema.Nivel.Critico) { <span class="estado problema">Crítica</span> } else { <span class="estado atencion">Revisar</span> }</td>
+                <td class="text-nowrap">@a.Area</td>
+                <td><span class="fw-semibold">@a.Titulo</span><div class="ayuda small">@a.Detalle</div></td>
+                <td class="text-end text-nowrap">@if (a.Pagina != null && esAdmin) { <a asp-page="@a.Pagina" asp-all-route-data="@(a.Ruta == null ? new Dictionary<string, string>() : a.Ruta.GetType().GetProperties().ToDictionary(p => p.Name, p => p.GetValue(a.Ruta)?.ToString() ?? ""))">Ver</a> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5 mt-4" id="respaldos">Respaldos de la base</h2>
+<div class="ayuda mb-2">Todos los días a las 13:00, 19:00 y 23:00. Quedan 30 días en el servidor (C:\Asistencia\Respaldos) y 90 días en el NAS (carpeta Asis_Respaldos). Incluyen todo: fichadas, legajos, novedades y la copia de caras, huellas, tarjetas y claves.</div>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Fecha</th><th>Archivo</th><th class="num">Tamaño</th><th class="num">Duración</th><th>En el servidor</th><th>En el NAS</th></tr></thead>
+        <tbody>
+        @if (Model.Respaldos.Count == 0) { <tr><td colspan="6" class="sin-datos">Todavía no hay respaldos anotados: el respaldo diario los anota desde su próxima ejecución.</td></tr> }
+        @foreach (var r in Model.Respaldos)
+        {
+            <tr>
+                <td class="text-nowrap">@r.Fecha.ToString("ddd dd/MM/yyyy HH:mm")</td>
+                <td><code>@r.Archivo</code></td>
+                <td class="num">@((r.Bytes / 1024d / 1024).ToString("N1")) MB</td>
+                <td class="num">@r.Segundos s</td>
+                <td><span class="estado ok">Sí</span> <span class="ayuda small">@r.EnServidor guardados</span></td>
+                <td>
+                    @if (r.NasOk == true) { <span class="estado ok">Sí</span> <span class="ayuda small">@r.EnNas guardados</span> }
+                    else if (r.NasOk == false) { <span class="estado problema">Falló</span> <div class="ayuda small">@r.Mensaje</div> }
+                    else { <span class="ayuda">sin NAS</span> }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<h2 class="h5 mt-4" id="cortes">Veces que el servidor estuvo apagado <span class="ayuda fw-normal">(últimos 90 días)</span></h2>
+<div class="ayuda mb-2">Mientras el servidor está apagado no se pierde ninguna fichada (quedan en los relojes y se descargan al volver), pero el panel no anda y nadie queda bloqueado en los relojes.
+    "Conector detenido" son reinicios del servicio (por ejemplo, al actualizar Asis) con el servidor prendido.</div>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Desde</th><th>Hasta</th><th class="num">Duración</th><th>Qué pasó</th></tr></thead>
+        <tbody>
+        @if (Model.Cortes.Count == 0) { <tr><td colspan="4" class="sin-datos">No hay cortes registrados.</td></tr> }
+        @foreach (var c in Model.Cortes)
+        {
+            <tr>
+                <td class="text-nowrap">@c.Desde.ToString("ddd dd/MM HH:mm")</td>
+                <td class="text-nowrap">@c.Hasta.ToString("ddd dd/MM HH:mm")</td>
+                <td class="num text-nowrap">@EstadoSistema.Duracion(c.Hasta - c.Desde)</td>
+                <td>
+                    @if (c.Tipo == TipoCorte.Inesperado) { <span class="estado problema">@TipoCorte.Nombre(c.Tipo)</span> }
+                    else if (c.Tipo == TipoCorte.Apagado) { <span class="estado atencion">@TipoCorte.Nombre(c.Tipo)</span> }
+                    else { <span class="estado info">@TipoCorte.Nombre(c.Tipo)</span> }
+                    @if (c.Motivo != null) { <div class="ayuda small">@c.Motivo</div> }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

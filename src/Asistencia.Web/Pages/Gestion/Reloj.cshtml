@@ -1,0 +1,77 @@
+@page
+@model Asistencia.Web.Pages.Gestion.RelojModel
+@using Asistencia.Datos.Calculo
+@{
+    var r = Model.Reloj;
+    ViewData["Title"] = r.Nombre;
+    bool esAdmin = User.IsInRole(Perfiles.Administrador);
+}
+<a asp-page="/Configuracion/Relojes" class="volver" data-volver>&larr; Volver a relojes</a>
+<div class="titulo-pagina">@r.Nombre</div>
+<div class="subtitulo">@r.Ip@(r.Puerto != null ? $":{r.Puerto}" : "") · equipo n.º @r.NumeroEquipo · @r.Tipo · @(r.Asignacion?.Nombre ?? "todas las asignaciones")@(r.Activo ? "" : " · inactivo")@(r.Firmware != null ? $" · {r.Modelo} firmware {r.Firmware}" : "")
+    @if (esAdmin) { <text>· </text><a asp-page="/Configuracion/RelojEditar" asp-route-id="@r.Id">Editar datos</a> }
+</div>
+
+@if (Model.Prueba is var (ok, texto))
+{
+    <div class="alert @(ok ? "alert-success" : "alert-danger")"><strong>Prueba de conexión:</strong> @texto</div>
+}
+
+<div class="bloque">
+    <h2 class="h5 mb-3">Estado</h2>
+    <p class="mb-2">Red:
+        @if (r.Responde == null) { <span class="estado info">sin medir todavía</span> }
+        else if (EstadoRed.SinPing(r)) { <span class="estado ok">funciona</span> <span class="ayuda">(no contesta el ping, pero descarga)</span> }
+        else if (r.Responde == true) { <span class="estado ok"><partial name="_Icono" model="@("ok")" /> responde</span> <span class="ayuda">@(r.PingMs is int ms ? $"{ms} ms · " : "")desde el @r.RespondeDesde?.ToString("dd/MM HH:mm")</span> }
+        else { <span class="estado problema"><partial name="_Icono" model="@("falta")" /> caído</span> <span class="ayuda">desde el @r.RespondeDesde?.ToString("dd/MM HH:mm")@(r.RespondeDesde is DateTime d ? $" (hace {EstadoRed.Duracion(DateTime.Now - d)})" : "")</span> }
+    </p>
+    <p class="mb-2">Última descarga:
+        @if (!r.DescargaDirecta) { <span class="ayuda">no se descarga desde Asis</span> }
+        else if (r.UltimaDescargaEn is DateTime u) { <strong>@u.ToString("dd/MM/yyyy HH:mm")</strong> <span class="estado @(r.UltimaDescargaOk ? "ok" : "problema")">@r.UltimaDescargaResultado</span> }
+        else { <span class="ayuda">pendiente</span> }
+    </p>
+    <p class="mb-0">Hora del reloj:
+        @if (r.DesfaseLeidoEn is DateTime leido) { <strong>@HoraReloj.Texto(r.DesfaseSegundos)</strong> <span class="ayuda">(medido el @leido.ToString("dd/MM/yyyy HH:mm"))</span> }
+        else { <span class="ayuda">sin medir</span> }
+        @if (r.PuestaEnHoraEn is DateTime pe) { <br /><span class="ayuda">Último ajuste: @pe.ToString("dd/MM/yyyy HH:mm") — @r.PuestaEnHoraResultado</span> }
+        @if (r.PuestaEnHoraPedida) { <br /><span class="estado info">Puesta en hora pedida: se hace en el próximo minuto</span> }
+    </p>
+</div>
+
+<div class="d-flex flex-wrap gap-2">
+    <form method="post" asp-page-handler="Probar" asp-route-id="@r.Id">
+        <button class="btn btn-primary">Probar conexión</button>
+    </form>
+    @if (r.Activo)
+    {
+        <form method="post" asp-page-handler="PonerEnHora" asp-route-id="@r.Id" onsubmit="return confirm('¿Poner este reloj en la hora del servidor? Se hace en el próximo minuto.')">
+            <button class="btn btn-outline-primary">Poner en hora</button>
+        </form>
+    }
+</div>
+<p class="ayuda mt-2">"Probar conexión" hace ping al reloj desde el servidor en este momento; no se conecta al reloj, así que no corta una descarga ni el menú abierto.</p>
+
+<h2 class="h5 mt-4">Puestas en hora</h2>
+@if (Model.Perdidas.Count >= PilaReloj.VecesParaAviso)
+{
+    <div class="alert alert-warning"><strong>Cambiar la pila:</strong> perdió la hora @Model.Perdidas.Count días en los últimos @PilaReloj.DiasMirados (@PilaReloj.Detalle(Model.Perdidas)).
+        Con cada corte de luz vuelve con la hora mal hasta que Asis lo corrige.</div>
+}
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Cuándo</th><th>Por qué</th><th>Cómo estaba</th><th>Resultado</th></tr></thead>
+        <tbody>
+        @if (Model.Ajustes.Count == 0) { <tr><td colspan="4" class="sin-datos">Todavía no se puso en hora desde que se guarda el historial (18/11/2026).</td></tr> }
+        @foreach (var a in Model.Ajustes)
+        {
+            bool perdio = a.DesfaseSegundos is int d && Math.Abs(d) > Asistencia.Datos.Entidades.Reloj.DesfaseGrandeSegundos;
+            <tr>
+                <td>@a.En.ToString("dd/MM/yyyy HH:mm")</td>
+                <td>@MotivoAjuste.Texto(a.Motivo)</td>
+                <td>@if (a.DesfaseSegundos is int) { <span class="estado @(perdio ? "atencion" : "ok")">@HoraReloj.Texto(a.DesfaseSegundos, pasado: true)</span> } else { <span class="ayuda">sin medir</span> }</td>
+                <td>@if (a.Ok) { <span class="estado ok">bien</span> } else { <span class="estado problema" title="@a.Resultado">falló</span> <div class="ayuda small">@a.Resultado</div> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

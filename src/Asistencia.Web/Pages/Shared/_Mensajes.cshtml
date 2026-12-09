@@ -1,0 +1,22 @@
+@* Avisos flotantes arriba a la derecha: el de "Listo" se va solo; el de error queda hasta cerrarlo. *@
+@if (TempData["Mensaje"] is string || TempData["Error"] is string)
+{
+    <div class="avisos" aria-live="polite">
+        @if (TempData["Mensaje"] is string mensaje)
+        {
+            <div class="aviso ok" role="status" data-cerrar-en="5000">
+                <span class="aviso-icono"><partial name="_Icono" model="@("ok")" /></span>
+                <div class="aviso-texto">@mensaje</div>
+                <button type="button" class="aviso-cerrar" aria-label="Cerrar">&times;</button>
+            </div>
+        }
+        @if (TempData["Error"] is string error)
+        {
+            <div class="aviso problema" role="alert">
+                <span class="aviso-icono"><partial name="_Icono" model="@("falta")" /></span>
+                <div class="aviso-texto">@error</div>
+                <button type="button" class="aviso-cerrar" aria-label="Cerrar">&times;</button>
+            </div>
+        }
+    </div>
+}

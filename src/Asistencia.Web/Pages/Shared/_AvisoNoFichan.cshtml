@@ -1,0 +1,11 @@
+@model (int NoFichan, string Filtro)
+@* Con el filtro global en una asignacion donde nadie ficha en Asis (Sucursales, hasta que se integre CrossChex):
+   la asistencia queda vacia y hay que explicar por que, para que no parezca que el filtro no anda. *@
+<div class="alert alert-info d-flex gap-2 align-items-start">
+    <partial name="_Icono" model="@("info")" />
+    <div>
+        <strong>Las @Model.NoFichan personas de @Model.Filtro todavía no fichan en Asis</strong>, así que no aparecen en la asistencia.
+        Sus datos están en <a asp-page="/Empleados">Empleados</a>, <a asp-page="/Contratos/Index" asp-route-Solapa="todos">Contratos</a>,
+        <a asp-page="/Vacaciones/Index">Vacaciones</a> y <a asp-page="/Sanciones/Index">Sanciones</a>.
+    </div>
+</div>

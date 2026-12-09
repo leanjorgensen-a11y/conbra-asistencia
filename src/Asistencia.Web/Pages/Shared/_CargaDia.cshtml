@@ -1,0 +1,360 @@
+@model (List<Asistencia.Datos.Entidades.Justificacion> Justificaciones, bool PuedeCorregir, bool PuedeNovedades)
+@using Asistencia.Web.Servicios
+@*
+  Ventana para cargar algo en un dia desde la grilla: una novedad (vacaciones, certificado...), una
+  fichada olvidada o una salida justificada. Se abre con cualquier boton que tenga data-carga-dia:
+    data-empleado, data-nombre, data-fecha (yyyy-MM-dd), data-pestana (novedad | fichada | salida)
+  o desde JavaScript con abrirCargaDia({ empleado, nombre, fecha, fechas: [...], pestana }).
+  Los formularios se envian a la ficha del empleado y despues se vuelve a esta misma pantalla.
+*@
+@{
+    var hoy = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    var volver = Context.Request.Path + Context.Request.QueryString;
+}
+<div class="modal fade" id="cargaDia" tabindex="-1" aria-labelledby="cargaDiaTitulo" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h2 class="modal-title h5" id="cargaDiaTitulo">Cargar</h2>
+                    <div class="ayuda" id="cargaDiaQuien"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                @* Que se esta cargando: tres pestañas grandes, cada una con su color, para que no haya dudas. *@
+                <div class="tipos-carga mb-3" role="tablist">
+                    @if (Model.PuedeNovedades)
+                    {
+                        <button type="button" class="nav-link tipo-carga tipo-novedad" data-bs-toggle="tab" data-bs-target="#cdNovedad" data-pestana="novedad" data-titulo="Novedad" role="tab">
+                            <span class="tipo-icono"><partial name="_Icono" model="@("calendario")" /></span>
+                            <span class="tipo-nombre">Novedad</span>
+                            <span class="tipo-ayuda">Días completos: vacaciones, certificado, licencia</span>
+                        </button>
+                    }
+                    @if (Model.PuedeCorregir)
+                    {
+                        <button type="button" class="nav-link tipo-carga tipo-fichada solo-un-dia" data-bs-toggle="tab" data-bs-target="#cdFichada" data-pestana="fichada" data-titulo="Fichada olvidada" role="tab">
+                            <span class="tipo-icono"><partial name="_Icono" model="@("reloj")" /></span>
+                            <span class="tipo-nombre">Fichada olvidada</span>
+                            <span class="tipo-ayuda">Le falta una entrada o una salida</span>
+                        </button>
+                    }
+                    @if (Model.PuedeNovedades)
+                    {
+                        <button type="button" class="nav-link tipo-carga tipo-salida solo-un-dia" data-bs-toggle="tab" data-bs-target="#cdSalida" data-pestana="salida" data-titulo="Salida justificada" role="tab">
+                            <span class="tipo-icono"><partial name="_Icono" model="@("salir")" /></span>
+                            <span class="tipo-nombre">Salida justificada</span>
+                            <span class="tipo-ayuda">Salió y volvió en el día: médico, trámite</span>
+                        </button>
+                    }
+                </div>
+                <div class="tab-content">
+                    @if (Model.PuedeNovedades)
+                    {
+                        <div class="tab-pane" id="cdNovedad" role="tabpanel">
+                            <p class="ayuda">Durante esos días no se le piden fichadas: figura con el motivo, no como ausente.</p>
+                            <form method="post" data-handler="AgregarLicencia" asp-antiforgery="true" enctype="multipart/form-data" class="row g-3" id="formLicencia">
+                                <input type="hidden" name="Reemplazar" value="false" id="licReemplazar" />
+                                <input type="hidden" name="VolverA" value="@volver" />
+                                <div class="col-12">
+                                    <label class="form-label" for="licMotivo">Motivo</label>
+                                    <select name="JustificacionId" id="licMotivo" required class="form-select">
+                                        <option value="">Elegir…</option>
+                                        @foreach (var j in Model.Justificaciones)
+                                        {
+                                            <option value="@j.Id" data-dias="@j.DiasQueCubre" data-comprobante="@(j.PideComprobante ? "1" : "")">@EstadoDia.Capitalizar(j.Descripcion)@(j.PagaHoras ? "" : " (sin goce)")</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 varios-dias" hidden>
+                                    <div class="form-label">Días elegidos</div>
+                                    <div id="licFechasTexto" class="fs-6"></div>
+                                    <div id="licFechas"></div>
+                                </div>
+                                <div class="col-sm-4 un-rango"><label class="form-label" for="licDesde">Desde</label><input type="date" name="Desde" id="licDesde" class="form-control" value="@hoy" /></div>
+                                <div class="col-sm-4 un-rango"><label class="form-label" for="licDias">Cantidad de días</label><input type="number" id="licDias" min="1" max="366" value="1" class="form-control" /></div>
+                                <div class="col-sm-4 un-rango"><label class="form-label" for="licHasta">Hasta (inclusive)</label><input type="date" name="Hasta" id="licHasta" class="form-control" value="@hoy" /></div>
+                                <div class="col-12 un-rango">
+                                    <div class="form-check">
+                                        <input type="checkbox" name="SoloHabiles" value="true" id="licHabiles" class="form-check-input" />
+                                        <label for="licHabiles" class="form-check-label">Solo lunes a viernes</label>
+                                    </div>
+                                </div>
+                                <div class="col-12"><label class="form-label" for="licObs">Comentario (opcional)</label><input name="Observacion" id="licObs" maxlength="200" class="form-control" placeholder="Ej.: certificado presentado el 08/10" /></div>
+                                <div class="col-12">
+                                    <label class="form-label" for="licComprobante">Comprobante <span class="ayuda fw-normal" id="licComprobanteAyuda">(opcional: foto o PDF del certificado)</span></label>
+                                    <input type="file" name="comprobante" id="licComprobante" accept="@Asistencia.Web.Servicios.Comprobantes.Aceptados" class="form-control" />
+                                </div>
+                                <div class="col-12 text-end"><button class="btn btn-tipo-novedad">Guardar novedad</button></div>
+                            </form>
+                        </div>
+                    }
+                    @if (Model.PuedeCorregir)
+                    {
+                        <div class="tab-pane" id="cdFichada" role="tabpanel">
+                            <p class="ayuda">Cuando la persona se olvidó de fichar o el reloj no la registró. Queda guardado quién la agregó y por qué.</p>
+                            <form method="post" data-handler="AgregarFichada" asp-antiforgery="true" class="row g-3">
+                                <input type="hidden" name="VolverA" value="@volver" />
+                                <div class="col-12" id="fiOpciones" hidden>
+                                    <div class="form-label">Le falta la <span id="fiQue">salida</span>. ¿A qué hora?</div>
+                                    <div class="opciones-rapidas" id="fiLista"></div>
+                                </div>
+                                <div class="col-sm-4"><label class="form-label" for="fiFecha">Día</label><input type="date" name="Fecha" id="fiFecha" required max="@hoy" class="form-control campo-fecha" /></div>
+                                <div class="col-sm-3"><label class="form-label" for="fiHora">Hora</label><input type="time" name="Hora" id="fiHora" required class="form-control" /></div>
+                                <div class="col-sm-5"><label class="form-label" for="fiMotivo">Motivo</label><input name="Motivo" id="fiMotivo" required maxlength="200" placeholder="Ej.: se olvidó de fichar la salida" class="form-control" /></div>
+                                <div class="col-12 opciones-rapidas" id="fiMotivos">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-motivo="Se olvidó de fichar la {que}">Se olvidó de fichar</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-motivo="El reloj no registró la {que}">El reloj no la registró</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-motivo="Autorizado por el encargado">Autorizado por el encargado</button>
+                                </div>
+                                <div class="col-12 text-end"><button class="btn btn-tipo-fichada">Guardar fichada</button></div>
+                            </form>
+                        </div>
+                    }
+                    @if (Model.PuedeNovedades)
+                    {
+                        <div class="tab-pane" id="cdSalida" role="tabpanel">
+                            <p class="ayuda">Para cuando salió y volvió, llegó tarde o se retiró antes: turno médico, trámite, consulta familiar, etc.</p>
+                            <form method="post" data-handler="AgregarNovedad" asp-antiforgery="true" class="row g-3">
+                                <input type="hidden" name="VolverA" value="@volver" />
+                                <div class="col-12" id="saOpciones" hidden>
+                                    <div class="form-label">Salida a justificar</div>
+                                    <div class="opciones-rapidas" id="saLista"></div>
+                                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" id="saEditar">Cambiar las horas</button>
+                                </div>
+                                <div class="col-sm-4 sa-horas"><label class="form-label" for="saFecha">Día</label><input type="date" name="Fecha" id="saFecha" required class="form-control campo-fecha" /></div>
+                                <div class="col-sm-4 sa-horas"><label class="form-label" for="saDesde">Desde</label><input type="time" name="Desde" id="saDesde" required class="form-control" /></div>
+                                <div class="col-sm-4 sa-horas"><label class="form-label" for="saHasta">Hasta</label><input type="time" name="Hasta" id="saHasta" required class="form-control" /></div>
+                                <div class="col-sm-6">
+                                    <label class="form-label" for="saMotivo">Motivo de la salida</label>
+                                    <select name="JustificacionId" id="saMotivo" required class="form-select">
+                                        <option value="">Elegir…</option>
+                                        @foreach (var j in Model.Justificaciones)
+                                        {
+                                            <option value="@j.Id" data-horas="@j.HorasQueCubre" title="@(j.HorasQueCubre is int hc ? $"Cubre hasta {hc} h desde que salió" : null)">@EstadoDia.Capitalizar(j.Descripcion)@(j.HorasQueCubre is int h ? $" (hasta {h} h)" : "")</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-12 ayuda" id="saTope" hidden></div>
+                                <div class="col-sm-6"><label class="form-label" for="saObs">Comentario (opcional)</label><input name="Observacion" id="saObs" maxlength="200" class="form-control" /></div>
+                                <div class="col-12 text-end"><button class="btn btn-tipo-salida">Guardar salida</button></div>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var ventanaEl = document.getElementById('cargaDia');
+    var ventana = new bootstrap.Modal(ventanaEl);
+    var base = '@Url.Content("~/Empleado/")';
+    var dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+    function textoFecha(iso) {
+        var d = new Date(iso + 'T12:00:00');
+        return dias[d.getDay()] + ' ' + d.getDate() + '/' + String(d.getMonth() + 1).padStart(2, '0');
+    }
+    function lista(fechas) {
+        var t = fechas.map(textoFecha);
+        return t.length <= 1 ? t.join('') : t.slice(0, -1).join(', ') + ' y ' + t[t.length - 1];
+    }
+
+    // El titulo dice que se esta cargando y para que dia: "Novedad · martes 13/10".
+    function titular(boton) {
+        if (!boton) return;
+        var cuando = ventanaEl.dataset.cuando;
+        document.getElementById('cargaDiaTitulo').textContent = boton.dataset.titulo + (cuando ? ' · ' + cuando : '');
+    }
+    ventanaEl.querySelectorAll('.tipo-carga').forEach(function (b) { b.addEventListener('shown.bs.tab', function () { titular(b); }); });
+
+    window.abrirCargaDia = function (o) {
+        var fechas = (o.fechas && o.fechas.length) ? o.fechas.slice().sort() : (o.fecha ? [o.fecha] : []);
+        var varios = fechas.length > 1;
+        ventanaEl.querySelectorAll('form[data-handler]').forEach(function (f) {
+            f.action = base + o.empleado + '?handler=' + f.dataset.handler + (o.mes ? '&mes=' + o.mes : '');
+        });
+        document.getElementById('cargaDiaTitulo').textContent = varios ? 'Cargar una novedad para ' + fechas.length + ' días' : 'Cargar' + (fechas.length ? ' el ' + textoFecha(fechas[0]) : '');
+        document.getElementById('cargaDiaQuien').textContent = o.nombre || '';
+        ventanaEl.querySelectorAll('.campo-fecha').forEach(function (c) { c.value = fechas[0] || '@hoy'; });
+        // Novedad: un rango (desde / dias / hasta) o varios dias sueltos elegidos en la grilla.
+        var desde = document.getElementById('licDesde');
+        var fl = document.getElementById('formLicencia');
+        if (fl) { delete fl.dataset.confirmado; document.getElementById('licReemplazar').value = 'false'; }
+        if (desde) {
+            ventanaEl.querySelectorAll('.un-rango').forEach(function (e) { e.hidden = varios; });
+            ventanaEl.querySelectorAll('.varios-dias').forEach(function (e) { e.hidden = !varios; });
+            var cont = document.getElementById('licFechas'); cont.innerHTML = '';
+            if (varios) {
+                fechas.forEach(function (f) { var i = document.createElement('input'); i.type = 'hidden'; i.name = 'Fechas'; i.value = f; cont.appendChild(i); });
+                document.getElementById('licFechasTexto').textContent = lista(fechas);
+            } else if (fechas.length) {
+                desde.value = fechas[0]; document.getElementById('licHasta').value = fechas[0]; document.getElementById('licDias').value = 1;
+            }
+            desde.required = !varios; document.getElementById('licHasta').required = !varios;
+        }
+        ventanaEl.querySelectorAll('.solo-un-dia').forEach(function (e) { e.hidden = varios; });
+        prepararSalida(o.ayuda, o.salida);
+        prepararFichada(o.ayuda);
+        var pestana = varios ? 'novedad' : (o.pestana || 'novedad');
+        var boton = ventanaEl.querySelector('[data-pestana="' + pestana + '"]') || ventanaEl.querySelector('[data-pestana]');
+        if (boton) bootstrap.Tab.getOrCreateInstance(boton).show();
+        ventanaEl.dataset.cuando = varios ? fechas.length + ' días' : (fechas.length ? textoFecha(fechas[0]) : '');
+        titular(boton);
+        ventana.show();
+    };
+
+    function duracion(m) { return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; }
+    function boton(texto, alElegir) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-outline-primary'; b.innerHTML = texto;
+        b.addEventListener('click', function () {
+            b.parentElement.querySelectorAll('.btn').forEach(function (x) { x.classList.remove('elegida'); });
+            b.classList.add('elegida'); alElegir();
+        });
+        return b;
+    }
+
+    // Salida justificada: las salidas detectadas se eligen con un clic; las horas solo se escriben si hay que corregirlas.
+    // Tambien el retiro antes de hora y la llegada tarde ("se retiró a las 07:16"), hasta la hora del horario.
+    var saHastaElegido = '';
+    function prepararSalida(ayuda, preferida) {
+        var cont = document.getElementById('saOpciones'); if (!cont) return;
+        var salidas = ((ayuda && ayuda.salidas) || []).concat((ayuda && ayuda.bordes) || []), lista = document.getElementById('saLista');
+        lista.innerHTML = '';
+        ['saDesde', 'saHasta'].forEach(function (id) { document.getElementById(id).value = ''; });
+        salidas.forEach(function (s) {
+            var texto = s.t ? s.t + (s.h ? ' · <strong>' + s.d + '</strong> a <strong>' + s.h + '</strong>' : '')
+                            : 'de <strong>' + s.d + '</strong> a <strong>' + s.h + '</strong> · ' + duracion(s.m);
+            lista.appendChild(boton(texto, function () {
+                document.getElementById('saFecha').value = s.f; document.getElementById('saDesde').value = s.d;
+                saHastaElegido = s.h; document.getElementById('saHasta').value = s.h;
+                aplicarTope();
+            }));
+        });
+        cont.hidden = salidas.length === 0;
+        ventanaEl.querySelectorAll('.sa-horas').forEach(function (e) { e.hidden = salidas.length > 0; });
+        if (salidas.length) {
+            var i = Math.max(0, salidas.findIndex(function (s) { return s.d === preferida; }));
+            lista.children[i].click();
+        }
+    }
+    // Motivo con tope (consulta familiar: 4 h): "hasta" no pasa de desde + tope, y se avisa que lo que sigue queda sin justificar.
+    function aplicarTope() {
+        var sel = document.getElementById('saMotivo'), aviso = document.getElementById('saTope');
+        if (!sel || !aviso) return;
+        var op = sel.options[sel.selectedIndex], horas = parseInt((op && op.dataset.horas) || '', 10);
+        var d = document.getElementById('saDesde'), h = document.getElementById('saHasta');
+        if (saHastaElegido) h.value = saHastaElegido;
+        aviso.hidden = true;
+        if (!(horas > 0) || !d.value) return;
+        function minutos(t) { var p = t.split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
+        var m = (minutos(d.value) + horas * 60) % 1440;
+        var tope = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        var hasta = h.value;
+        // Duracion con cruce de medianoche (22:00 a 02:00 son 4 h).
+        if (!hasta || (minutos(hasta) - minutos(d.value) + 1440) % 1440 > horas * 60) {
+            h.value = tope;
+            aviso.textContent = 'Este motivo cubre hasta ' + horas + ' h: queda de ' + d.value + ' a ' + tope + '.' + (hasta ? ' De ' + tope + ' a ' + hasta + ' queda sin justificar.' : '');
+            aviso.hidden = false;
+        }
+    }
+    document.getElementById('saMotivo') && document.getElementById('saMotivo').addEventListener('change', aplicarTope);
+    document.getElementById('saDesde') && document.getElementById('saDesde').addEventListener('change', function () { saHastaElegido = ''; aplicarTope(); });
+    document.getElementById('saHasta') && document.getElementById('saHasta').addEventListener('change', function () { saHastaElegido = document.getElementById('saHasta').value; aplicarTope(); });
+    document.getElementById('saEditar') && document.getElementById('saEditar').addEventListener('click', function () {
+        ventanaEl.querySelectorAll('.sa-horas').forEach(function (e) { e.hidden = false; });
+        document.getElementById('saDesde').focus();
+    });
+
+    // Fichada olvidada: horas probables segun el horario y motivos frecuentes, con un clic.
+    var que = 'salida';
+    function prepararFichada(ayuda) {
+        var cont = document.getElementById('fiOpciones'); if (!cont) return;
+        var sug = (ayuda && ayuda.sugerencias) || [], lista = document.getElementById('fiLista');
+        que = (ayuda && ayuda.falta) || 'salida';
+        document.getElementById('fiQue').textContent = que;
+        document.getElementById('fiHora').value = ''; document.getElementById('fiMotivo').value = '';
+        ventanaEl.querySelectorAll('#fiMotivos .btn').forEach(function (x) { x.classList.remove('elegida'); });
+        lista.innerHTML = '';
+        sug.forEach(function (s) {
+            lista.appendChild(boton('<strong>' + s.h + '</strong> · ' + s.t, function () {
+                document.getElementById('fiFecha').value = s.f; document.getElementById('fiHora').value = s.h;
+            }));
+        });
+        lista.appendChild(boton('Otra hora', function () { document.getElementById('fiHora').value = ''; document.getElementById('fiHora').focus(); }));
+        cont.hidden = !(ayuda && ayuda.falta);
+    }
+    ventanaEl.querySelectorAll('#fiMotivos .btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+            ventanaEl.querySelectorAll('#fiMotivos .btn').forEach(function (x) { x.classList.remove('elegida'); });
+            b.classList.add('elegida');
+            document.getElementById('fiMotivo').value = b.dataset.motivo.replace('{que}', que);
+        });
+    });
+
+    // Al abrir, el foco va a lo unico que falta completar.
+    ventanaEl.addEventListener('shown.bs.modal', function () {
+        var activa = ventanaEl.querySelector('.tab-pane.active');
+        var campo = activa && (activa.id === 'cdSalida' && !document.getElementById('saOpciones').hidden ? document.getElementById('saMotivo') : activa.querySelector('select, input:not([type=hidden])'));
+        if (campo) campo.focus();
+    });
+
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-carga-dia]');
+        if (!b) return;
+        e.preventDefault();
+        abrirCargaDia({ empleado: b.dataset.empleado, nombre: b.dataset.nombre, fecha: b.dataset.fecha, pestana: b.dataset.pestana, mes: b.dataset.mes,
+            ayuda: b.dataset.ayuda ? JSON.parse(b.dataset.ayuda) : null, salida: b.dataset.salida });
+    });
+
+    // Novedad: "cantidad de dias" calcula "hasta"; los motivos tipo "CM X 48 HS" completan los dias solos.
+    var motivo = document.getElementById('licMotivo'); if (!motivo) return;
+    var desde = document.getElementById('licDesde'), cant = document.getElementById('licDias'), hasta = document.getElementById('licHasta');
+    function calcularHasta() {
+        if (!desde.value || !(cant.value > 0)) return;
+        var d = new Date(desde.value + 'T12:00:00'); d.setDate(d.getDate() + parseInt(cant.value, 10) - 1);
+        hasta.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    function calcularDias() {
+        if (!desde.value || !hasta.value) return;
+        var n = Math.round((new Date(hasta.value + 'T12:00:00') - new Date(desde.value + 'T12:00:00')) / 86400000) + 1;
+        if (n > 0) cant.value = n;
+    }
+    // Antes de guardar: si pisa otra novedad, se avisa cual y se pide confirmar (la anterior se corta en esos dias).
+    var formLic = document.getElementById('formLicencia');
+    formLic.addEventListener('submit', function (ev) {
+        if (formLic.dataset.confirmado === '1') return;
+        ev.preventDefault();
+        var url = formLic.action.replace('handler=AgregarLicencia', 'handler=Superposiciones');
+        var p = new URLSearchParams();
+        var fechas = formLic.querySelectorAll('input[name=Fechas]');
+        if (fechas.length) fechas.forEach(function (f) { p.append('fechas', f.value); });
+        else { p.append('desde', desde.value); p.append('hasta', hasta.value); }
+        fetch(url + '&' + p.toString()).then(function (r) { return r.ok ? r.json() : []; }).then(function (lista) {
+            if (lista.some(function (n) { return n.vacaciones; })) { alert('Esos días tienen vacaciones cargadas: primero corregí o anulá la toma en Vacaciones.'); return; }
+            if (lista.length) {
+                var texto = lista.map(function (n) { return '• ' + n.motivo + ' del ' + n.desde + ' al ' + n.hasta; }).join('\n');
+                if (!confirm('Ya tiene cargado:\n' + texto + '\n\nSi seguís, esos días quedan con la nueva novedad y la anterior se corta (queda antes y después). ¿Continuar?')) return;
+                document.getElementById('licReemplazar').value = 'true';
+            }
+            formLic.dataset.confirmado = '1';
+            formLic.requestSubmit ? formLic.requestSubmit() : formLic.submit();
+        });
+    });
+
+    // Cada motivo trae configurados los dias que cubre (Configuracion > Motivos) y si pide el comprobante.
+    var ayudaComp = document.getElementById('licComprobanteAyuda');
+    motivo.addEventListener('change', function () {
+        var op = motivo.options[motivo.selectedIndex];
+        var dias = parseInt(op.dataset.dias || '', 10);
+        if (dias > 0 && !desde.closest('.un-rango').hidden) { cant.value = dias; calcularHasta(); }
+        ayudaComp.textContent = op.dataset.comprobante ? '(este motivo lo pide: foto o PDF del certificado)' : '(opcional: foto o PDF del certificado)';
+    });
+    desde.addEventListener('change', calcularHasta);
+    cant.addEventListener('input', calcularHasta);
+    hasta.addEventListener('change', calcularDias);
+});
+</script>

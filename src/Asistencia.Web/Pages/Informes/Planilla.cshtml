@@ -1,0 +1,135 @@
+@page
+@model Asistencia.Web.Pages.Informes.PlanillaModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Planilla por legajo";
+    var ar = new CultureInfo("es-AR");
+    var periodo = $"del {Model.Desde:dd/MM/yyyy} al {Model.Hasta:dd/MM/yyyy}";
+    string H(int m) => Asistencia.Web.Servicios.LiquidacionHoras.Horas(m);
+    var hoy = DateOnly.FromDateTime(DateTime.Today);
+    // Periodos de liquidacion (del 28 al 27, o el dia de Configuracion): el ultimo cerrado, el anterior y el que esta en curso.
+    var (inicio28, fin27) = GeneradorInformes.UltimoPeriodoLiquidacion(hoy, Model.InicioPeriodo);
+    var enCurso = GeneradorInformes.InicioPeriodoEnCurso(hoy, Model.InicioPeriodo);
+}
+<style>
+    .planilla-persona { margin-bottom: 1.5rem; }
+    .planilla-persona table { font-size: .9rem; }
+    .planilla-persona td, .planilla-persona th { padding: .3rem .45rem !important; }
+    .planilla-persona .dia-finde td { background: var(--fondo, #f5f6f8); }
+    .planilla-persona tfoot td { font-weight: 700; border-top: 2px solid var(--borde); }
+    .planilla-cabecera { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; align-items: baseline; margin-bottom: .5rem; }
+    .planilla-cabecera .nombre { font-size: 1.2rem; font-weight: 700; }
+    @@media print {
+        /* Un legajo por hoja, en vertical: el mes entero (31 dias) entra; si igual no entra, el total va solo al final */
+        @@page { size: A4 portrait; margin: 10mm; }
+        .planilla-persona { break-after: page; margin: 0; }
+        .planilla-persona:last-child { break-after: auto; }
+        .planilla-cabecera { margin-bottom: .5rem; font-size: 10pt; }
+        .planilla-cabecera .nombre { font-size: 13pt; }
+        .planilla-persona table { font-size: 9pt; line-height: 1.2; }
+        .planilla-persona td, .planilla-persona th { padding: .1rem .35rem !important; }
+        .planilla-persona th { font-size: 7pt; letter-spacing: 0; white-space: normal; }
+        /* Filas altas: un mes ocupa casi toda la hoja (31 dias x 6,8 mm) */
+        .planilla-persona tbody tr, .planilla-persona tfoot tr { height: 6.8mm; }
+        .planilla-persona td:first-child { min-width: 0; }
+        .planilla-persona td:last-child { white-space: normal; font-size: 7.5pt; line-height: 1.1; }
+        .planilla-persona tfoot td { white-space: nowrap; }
+        .planilla-persona tfoot { display: table-row-group; }
+        .planilla-persona tr { break-inside: avoid; }
+        .planilla-persona .tabla { border: 0; box-shadow: none; overflow: visible; }
+        .contenido { padding: 0 !important; }
+    }
+</style>
+<div class="no-imprimir">
+    <a asp-page="Index" class="volver" data-volver>&larr; Volver a informes</a>
+    <div class="titulo-pagina">Planilla por legajo</div>
+    <div class="subtitulo">Una hoja por persona con todos los días, sus fichadas, las horas y las novedades. Al imprimir sale una hoja por legajo.</div>
+    <form method="get" class="bloque row g-3 align-items-end">
+        <div class="col-sm-6 col-md-2"><label class="form-label">Desde</label><input type="date" name="Desde" value="@Model.Desde?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+        <div class="col-sm-6 col-md-2"><label class="form-label">Hasta</label><input type="date" name="Hasta" value="@Model.Hasta?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+        <div class="col-sm-6 col-md-3">
+            <label class="form-label">Sector</label>
+            <select name="Sector" class="form-select">
+                <option value="">Todos los sectores</option>
+                @foreach (var s in Model.Sectores) { <option value="@s.Id" selected="@(Model.Sector == s.Id)">@s.Descripcion</option> }
+            </select>
+        </div>
+        <div class="col-sm-6 col-md-3"><label class="form-label">Legajo o apellido</label><input name="Buscar" value="@Model.Buscar" class="form-control" placeholder="Opcional" /></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100">Ver</button></div>
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <a class="chip" asp-route-Desde="@inicio28.ToString("yyyy-MM-dd")" asp-route-Hasta="@fin27.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">Último período: del @inicio28.ToString("dd/MM") al @fin27.ToString("dd/MM")</a>
+            <a class="chip" asp-route-Desde="@inicio28.AddMonths(-1).ToString("yyyy-MM-dd")" asp-route-Hasta="@fin27.AddMonths(-1).ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">Del @inicio28.AddMonths(-1).ToString("dd/MM") al @fin27.AddMonths(-1).ToString("dd/MM")</a>
+            <a class="chip" asp-route-Desde="@enCurso.ToString("yyyy-MM-dd")" asp-route-Hasta="@hoy.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">En curso: desde el @enCurso.ToString("dd/MM")</a>
+        </div>
+    </form>
+</div>
+
+@if (Model.Datos == null)
+{
+    <p class="ayuda">Elegí un sector o buscá un legajo para armar la planilla.</p>
+}
+else if (Model.Datos.Personas.Count == 0)
+{
+    <div class="bloque p-0"><partial name="_Vacio" model="@(("personas", "No hay personas para mostrar", (string?)"No hay nadie de ese sector o búsqueda en el período elegido."))" /></div>
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2 mb-3 no-imprimir">
+        <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" onclick="window.print()"><partial name="_Icono" model="@("imprimir")" /> Imprimir (@Model.Datos.Personas.Count @(Model.Datos.Personas.Count == 1 ? "hoja" : "hojas"))</button>
+        @if (string.IsNullOrWhiteSpace(Model.Buscar))
+        {
+            <a class="btn btn-outline-success" asp-page="Ver" asp-page-handler="Excel" asp-route-Informe="planilla" asp-route-Desde="@Model.Desde?.ToString("yyyy-MM-dd")" asp-route-Hasta="@Model.Hasta?.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector">Bajar a Excel</a>
+        }
+    </div>
+    @foreach (var p in Model.Datos.Personas)
+    {
+        var e = p.Empleado;
+        <section class="planilla-persona">
+            <div class="planilla-cabecera">
+                <span class="nombre">@e.Apellido, @e.Nombre</span>
+                <span>Legajo <strong>@e.Legajo</strong></span>
+                @if (!string.IsNullOrEmpty(e.Cuil)) { <span>CUIL @e.Cuil</span> }
+                <span>@(e.Seccion?.Descripcion ?? "Sin sector")</span>
+                <span>Horario: @(p.Horario ?? "sin horario")</span>
+                <span class="ayuda">@periodo</span>
+            </div>
+            <div class="tabla">
+                <table class="table mb-0">
+                    <thead>
+                        <tr><th>Día</th><th>Fichadas</th>
+                            @foreach (var c in Model.Datos.Conceptos) { <th class="text-end">@GeneradorInformes.EtiquetaCorta(c)</th> }
+                            <th class="text-end">Nocturnas</th>
+                            <th class="text-end" title="Lo que le faltó ese día (falta, día corto, sábado compensable): se resta de las del 50 %">Debe</th>
+                            <th class="text-end" title="Cómo viene el período: las del 50 % acumuladas menos lo que debe">Saldo</th>
+                            <th>Observaciones</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var d in p.Dias)
+                    {
+                        <tr class="@(d.Fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "dia-finde" : "")">
+                            <td class="text-nowrap text-capitalize">@d.Fecha.ToString("ddd dd/MM", ar)</td>
+                            <td class="text-nowrap">@d.Fichadas</td>
+                            @foreach (var c in Model.Datos.Conceptos) { <td class="text-end">@H(d.Minutos.GetValueOrDefault(c.Id))</td> }
+                            <td class="text-end">@H(d.Nocturnos)</td>
+                            <td class="text-end text-danger">@GeneradorInformes.Debe(d.Debe)</td>
+                            <td class="text-end fw-semibold @(d.Saldo < 0 ? "text-danger" : "")">@GeneradorInformes.Saldo(d.Saldo)</td>
+                            <td>@if (!string.IsNullOrEmpty(d.Observacion)) { <span class="@(d.Css == "problema" ? "text-danger fw-semibold" : "")">@d.Observacion</span> }</td>
+                        </tr>
+                    }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total</td>
+                            <td>@p.DiasTrabajados días trabajados</td>
+                            @foreach (var c in Model.Datos.Conceptos) { <td class="text-end">@(H(p.Totales.GetValueOrDefault(c.Id)) is { Length: > 0 } x ? x : "0:00")</td> }
+                            <td class="text-end">@(p.Nocturnos > 0 ? H(p.Nocturnos) : "0:00")</td>
+                            <td class="text-end @(p.Falto > 0 ? "text-danger" : "")" title="Todo lo que debe en el período">@(p.Falto > 0 ? GeneradorInformes.Debe(p.Falto) : "0:00")</td>
+                            <td class="text-end @(p.SaldoAlCierre < 0 ? "text-danger" : "")" title="Las del 50 % menos lo que debe: el neto de la Planilla de horas extras">@GeneradorInformes.Saldo(p.SaldoAlCierre)</td>
+                            <td class="fw-normal">@GeneradorInformes.ResumenPersona(p)</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+    }
+}

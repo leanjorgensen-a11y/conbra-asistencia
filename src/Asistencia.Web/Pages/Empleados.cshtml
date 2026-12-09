@@ -1,0 +1,155 @@
+@page
+@model EmpleadosModel
+@{
+    ViewData["Title"] = "Empleados";
+    var mes = DateTime.Today.ToString("yyyy-MM");
+    var hoy = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    var limite = DateTime.Today.AddMonths(-Model.MesesSinActividad);
+}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div>
+        <div class="titulo-pagina">Empleados</div>
+        <div class="subtitulo">Buscá a una persona para ver sus fichadas del mes.</div>
+    </div>
+    @if (Model.PuedeDarDeBaja)
+    {
+        <div class="d-flex flex-wrap gap-2">
+            <a asp-page="/PadronLegajos" class="btn btn-outline-secondary">Importar padrón de legajos</a>
+            <a asp-page="/EmpleadoAlta" class="btn btn-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("mas")" /> Alta de empleado</a>
+        </div>
+    }
+</div>
+@if (Model.EnrolamientosPendientes.Count > 0)
+{
+    <details class="bloque py-2">
+        <summary class="fw-semibold">Falta enrolar en el reloj: <span class="estado atencion">@Model.EnrolamientosPendientes.Count @(Model.EnrolamientosPendientes.Count == 1 ? "persona" : "personas")</span></summary>
+        <ul class="list-unstyled mb-0 mt-2">
+            @foreach (var (emp, relojes) in Model.EnrolamientosPendientes)
+            {
+                <li class="mb-1"><a asp-page="/Enrolamiento" asp-route-id="@emp.Id">@emp.Apellido, @emp.Nombre</a> <span class="ayuda">· legajo @emp.Legajo · @string.Join(", ", relojes)</span></li>
+            }
+        </ul>
+    </details>
+}
+<form method="get" class="bloque row g-3 align-items-end">
+    <div class="col-md-4">
+        <label class="form-label" for="buscar">Buscar</label>
+        <input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Apellido, nombre o legajo" class="form-control" autofocus />
+    </div>
+    <div class="col-md-3">
+        <label class="form-label" for="seccion">Sector</label>
+        <select id="seccion" name="Seccion" class="form-select">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in Model.Secciones)
+            {
+                <option value="@s.Id" selected="@(Model.Seccion == s.Id)">@s.Descripcion</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label" for="asignacion">Asignación</label>
+        <select id="asignacion" name="Asignacion" class="form-select">
+            <option value="">Todas</option>
+            @foreach (var a in Model.Asignaciones) { <option value="@a.Id" selected="@(Model.Asignacion == a.Id)">@a.Nombre</option> }
+            <option value="0" selected="@(Model.Asignacion == 0)">Sin asignar</option>
+        </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("buscar")" /> Buscar</button></div>
+    <div class="col-12 d-flex flex-wrap gap-4">
+        <div class="form-check">
+            <input type="checkbox" name="IncluirBajas" value="true" class="form-check-input" id="ib" checked="@Model.IncluirBajas" onchange="this.form.submit()" />
+            <label class="form-check-label" for="ib">Incluir bajas</label>
+        </div>
+        <div class="form-check">
+            <input type="checkbox" name="SinActividad" value="true" class="form-check-input" id="sa" checked="@Model.SinActividad" onchange="this.form.submit()" />
+            <label class="form-check-label" for="sa">Solo activos que no fichan hace más de @Model.MesesSinActividad meses</label>
+        </div>
+    </div>
+</form>
+
+<form method="post" asp-page-handler="DarDeBaja" asp-route-Buscar="@Model.Buscar" asp-route-Seccion="@Model.Seccion" asp-route-IncluirBajas="@Model.IncluirBajas" asp-route-SinActividad="@Model.SinActividad" asp-route-Asignacion="@Model.Asignacion" id="formBaja">
+<p class="ayuda">
+    @Model.Empleados.Count @(Model.Empleados.Count == 1 ? "persona" : "personas")@(Model.Empleados.Count == 500 ? " (se muestran las primeras 500; usá el buscador)" : "").
+    @if (Model.PuedeDarDeBaja) { <text>Para asignar o dar de baja a varias personas juntas, marcalas con la casilla.</text> }
+</p>
+<div class="tabla">
+    <table class="table table-hover">
+        <thead><tr>
+            @if (Model.PuedeDarDeBaja) { <th class="elegir"><input type="checkbox" class="form-check-input" id="elegirTodos" title="Marcar todos los activos de la lista" aria-label="Marcar todos" /></th> }
+            <th>Apellido y nombre</th><th>Legajo</th><th>Sector</th><th>Asignación</th><th>Ingreso</th><th>Última fichada</th><th>Ficha con</th><th>Situación</th>
+        </tr></thead>
+        <tbody>
+        @foreach (var e in Model.Empleados)
+        {
+            Model.UltimaFichada.TryGetValue(e.Id, out var ultima);
+            bool vieja = e.Activo && (ultima == default || ultima < limite);
+            <tr>
+                @if (Model.PuedeDarDeBaja)
+                {
+                    <td class="elegir">@if (e.Activo) { <input type="checkbox" name="ids" value="@e.Id" class="form-check-input elegir-empleado" aria-label="Elegir a @e.Apellido, @e.Nombre" /> }</td>
+                }
+                <td><span class="lista-nombre">@if (e.FotoActualizada != null) { <span class="foto-agrandable" data-foto-grande="@Avatar.DeEmpleado(e).Url" data-foto-titulo="@e.Apellido, @e.Nombre · legajo @e.Legajo" title="Doble clic para agrandar"><partial name="_Avatar" model="@Avatar.DeEmpleado(e)" /></span> } else { <partial name="_Avatar" model="@Avatar.DeEmpleado(e)" /> }<a asp-page="/Empleado" asp-route-id="@e.Id" asp-route-mes="@mes" class="fw-semibold">@e.Apellido, @e.Nombre</a></span></td>
+                <td>@e.Legajo</td>
+                <td>@e.Seccion?.Descripcion</td>
+                <td>@if (e.Asignacion != null) { @e.Asignacion.Nombre } else { <span class="ayuda small">sin asignar</span> }</td>
+                <td>@if (e.FechaIngreso is DateOnly fi) { @fi.ToString("dd/MM/yyyy") } else if (e.FechaAlta is DateOnly fa) { <span class="ayuda small" title="El ingreso real todavía no está cargado">alta en Cronos @fa.ToString("dd/MM/yyyy")</span> }</td>
+                <td class="@(vieja ? "text-danger fw-semibold" : "")">@(ultima == default ? "nunca fichó" : ultima.ToString("dd/MM/yyyy"))</td>
+                <td>@if (e.NoFicha) { <span class="ayuda small">no ficha</span> } else { <partial name="_Metodos" model="@((IReadOnlySet<string>)(Model.Metodos.GetValueOrDefault(e.Id) ?? []))" /> }</td>
+                <td>@if (e.Activo) { <span class="estado ok">Activo</span> } else { <span class="estado info" title="@e.MotivoBaja">Baja@(e.FechaBaja != null ? $" desde {e.FechaBaja:dd/MM/yyyy}" : "")</span> }</td>
+            </tr>
+        }
+        @if (Model.Empleados.Count == 0)
+        {
+            <tr><td colspan="@(Model.PuedeDarDeBaja ? 9 : 8)" class="sin-datos">No hay personas con esa búsqueda o sector.</td></tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (Model.PuedeDarDeBaja)
+{
+    <div class="barra-eleccion" id="barraBaja" hidden>
+        <span id="barraTexto"></span>
+        <label class="visually-hidden" for="bAsignar">Asignar a</label>
+        <select name="asignarA" id="bAsignar" class="form-select w-auto" title="Asignación">
+            <option value="">Asignar a…</option>
+            @foreach (var a in Model.Asignaciones.Where(a => a.Activa)) { <option value="@a.Id">@a.Nombre</option> }
+        </select>
+        <button class="btn btn-outline-primary" asp-page-handler="Asignar" formnovalidate data-accion="asignar">Asignar</button>
+        <span class="separador-barra" aria-hidden="true"></span>
+        <label class="visually-hidden" for="bFecha">Último día de trabajo</label>
+        <input type="date" name="fecha" id="bFecha" required max="@hoy" value="@hoy" class="form-control w-auto" title="Último día de trabajo" />
+        <label class="visually-hidden" for="bMotivo">Motivo</label>
+        <input name="motivo" id="bMotivo" required maxlength="200" placeholder="Motivo de la baja" class="form-control w-auto flex-grow-1" />
+        <button class="btn btn-danger">Dar de baja</button>
+    </div>
+}
+</form>
+
+@section Scripts {
+<script>
+    (function () {
+        var barra = document.getElementById('barraBaja'); if (!barra) return;
+        var casillas = Array.prototype.slice.call(document.querySelectorAll('.elegir-empleado'));
+        function actualizar() {
+            var n = casillas.filter(function (c) { return c.checked; }).length;
+            casillas.forEach(function (c) { c.closest('tr').classList.toggle('elegida', c.checked); });
+            barra.hidden = n === 0;
+            document.getElementById('barraTexto').textContent = n === 1 ? '1 persona elegida' : n + ' personas elegidas';
+        }
+        casillas.forEach(function (c) { c.addEventListener('change', actualizar); });
+        document.getElementById('elegirTodos').addEventListener('change', function (e) {
+            casillas.forEach(function (c) { c.checked = e.target.checked; }); actualizar();
+        });
+        document.getElementById('formBaja').addEventListener('submit', function (e) {
+            var n = casillas.filter(function (c) { return c.checked; }).length;
+            if (e.submitter && e.submitter.dataset.accion === 'asignar') {
+                var sel = document.getElementById('bAsignar');
+                if (!sel.value) { e.preventDefault(); sel.focus(); return; }
+                if (!confirm('¿Asignar ' + (n === 1 ? '1 persona' : n + ' personas') + ' a ' + sel.options[sel.selectedIndex].text + '?')) e.preventDefault();
+                return;
+            }
+            if (!confirm('¿Dar de baja a ' + (n === 1 ? '1 persona' : n + ' personas') + '? Se puede volver a activar desde la ficha de cada una.')) e.preventDefault();
+        });
+    })();
+</script>
+}

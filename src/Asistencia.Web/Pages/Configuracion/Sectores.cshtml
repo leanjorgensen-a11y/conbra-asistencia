@@ -1,0 +1,45 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.SectoresModel
+@{ ViewData["Title"] = "Sectores"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Sectores</div>
+<div class="subtitulo">Sirven para filtrar los listados y para limitar lo que ve cada encargado. Tocá un sector para renombrarlo.</div>
+
+<div class="bloque">
+    <h2 class="h5">Agregar un sector</h2>
+    <form method="post" asp-page-handler="Agregar" class="row g-3 align-items-end">
+        <div class="col-sm-3 col-md-2"><label class="form-label">Código</label><input name="codigo" required maxlength="20" placeholder="Ej.: LAGPACS" class="form-control text-uppercase" /></div>
+        <div class="col-sm-9 col-md-5"><label class="form-label">Nombre</label><input name="descripcion" required maxlength="60" placeholder="Ej.: Sucursal Neuquén 5" class="form-control text-uppercase" /></div>
+        <div class="col-sm-8 col-md-3">
+            <label class="form-label">Pertenece a</label>
+            <select name="asignacionId" class="form-select">
+                <option value="">Todas las asignaciones</option>
+                @foreach (var a in Model.Asignaciones) { <option value="@a.Id" selected="@(a.Id == Model.AsignacionFiltro)">@a.Nombre</option> }
+            </select>
+        </div>
+        <div class="col-sm-4 col-md-2 text-end"><button class="btn btn-primary w-100">Agregar</button></div>
+    </form>
+    <p class="ayuda mt-2 mb-0">Después de agregarlo se elige su horario y desde cuándo ficha en Asis.</p>
+</div>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Sector</th><th>Código</th><th>Pertenece a</th><th class="num">Personas activas</th><th>Origen</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var f in Model.Sectores)
+        {
+            <tr class="@(f.Seccion.EsBaja ? "no-laborable" : "")">
+                <td><a asp-page="SectorEditar" asp-route-id="@f.Seccion.Id" class="fw-semibold">@f.Seccion.Descripcion</a></td>
+                <td><code>@f.Seccion.Codigo</code></td>
+                <td>@(f.Seccion.Asignacion?.Nombre ?? "Todas")</td>
+                <td class="num"><a asp-page="Personas" asp-route-sector="@f.Seccion.Id">@f.Activos @(f.Activos == 1 ? "persona" : "personas")</a></td>
+                <td>
+                    @if (f.Seccion.CronosId == null) { <span class="pastilla-origen">Cargado acá</span> }
+                    else if (f.Seccion.SincronizaCronos) { <span class="pastilla-origen">De Cronos</span> }
+                    else { <span class="pastilla-origen">Editado acá</span> }
+                </td>
+                <td>@if (f.Seccion.EsBaja) { <span class="estado info" title="Las personas de este sector se toman como dadas de baja">Personal dado de baja</span> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

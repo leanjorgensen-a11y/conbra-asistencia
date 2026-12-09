@@ -1,0 +1,66 @@
+@page
+@model Asistencia.Web.Pages.Contratos.ImportarModel
+@using Asistencia.Datos.Entidades
+@{ ViewData["Title"] = "Importar contratos"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a contratos</a>
+<div class="titulo-pagina">Importar planilla de contratos</div>
+<div class="subtitulo">El Excel que exporta la planilla de vencimientos (o su plantilla). Se cruza por legajo o, si no, por el DNI del CUIT. Primero se ve qué va a cargar; nada se guarda hasta confirmar.</div>
+
+<form method="post" asp-page-handler="Simular" enctype="multipart/form-data" class="bloque row g-3 align-items-end">
+    <div class="col-md-8"><label class="form-label">Archivo (.xlsx)</label><input type="file" name="archivo" accept=".xlsx" required class="form-control" /></div>
+    <div class="col-md-4"><button class="btn btn-primary w-100">Ver qué se importa</button></div>
+    <div class="col-md-8">
+        <div class="form-check">
+            <input asp-for="DarDeAlta" class="form-check-input" />
+            <label asp-for="DarDeAlta" class="form-check-label">Dar de alta a quienes no están en Asis</label>
+        </div>
+        <div class="form-text">Se cargan como <strong>No ficha</strong> (no se les controla la asistencia), sin legajo, con el CUIL y el DNI del CUIT, la fecha de ingreso y el sector de la columna "Sector/sucursal". El sector se reconoce por su nombre o por sus otros nombres (Configuración → Sectores).</div>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="AsignacionId" class="form-label">Asignación de las altas</label>
+        <select asp-for="AsignacionId" class="form-select" asp-items="@(new SelectList(Model.Asignaciones, "Id", "Nombre"))"></select>
+    </div>
+</form>
+
+@if (Model.Datos != null)
+{
+    int ok = Model.Filas.Count(f => f.Ok);
+    int altas = Model.Filas.Where(f => f.Ok && f.Alta).Select(f => f.Dni).Distinct().Count();
+    int revisar = Model.Filas.Count(f => f.Ok && f.RevisarNombre);
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+        <span><strong>@ok</strong> de @Model.Filas.Count filas se pueden importar@(altas > 0 ? $"; se dan de alta {altas} personas en {Model.Asignaciones.FirstOrDefault(a => a.Id == Model.AsignacionId)?.Nombre}" : "").</span>
+        @if (ok > 0)
+        {
+            <form method="post" asp-page-handler="Aplicar" onsubmit="return confirm('¿Importar @ok contratos@(altas > 0 ? $" y dar de alta a {altas} personas" : "")?')">
+                <input type="hidden" name="datos" value="@Model.Datos" />
+                <input type="hidden" name="AsignacionId" value="@Model.AsignacionId" />
+                <button class="btn btn-primary">Importar @ok contratos</button>
+            </form>
+        }
+    </div>
+    @if (altas > 0)
+    {
+        <p class="ayuda">En la planilla el apellido va primero. Asis separa apellido y nombre según los nombres que ya conoce; @(revisar > 0 ? $"en {revisar} no está seguro (marcadas abajo): " : "")revisá la columna "En Asis" y corregí lo que haga falta desde la ficha después de importar.</p>
+    }
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Fila</th><th>En la planilla</th><th>En Asis</th><th>Sector</th><th>Modalidad</th><th>Ingreso</th><th>Fin</th><th>Decisión</th><th>Resultado</th></tr></thead>
+            <tbody>
+            @foreach (var f in Model.Filas)
+            {
+                <tr>
+                    <td>@f.Nro</td>
+                    <td>@f.Nombre <span class="ayuda small">@f.Legajo</span></td>
+                    <td>@f.EmpleadoNombre@if (f.RevisarNombre) { <div class="ayuda text-warning-emphasis">Revisar dónde termina el apellido</div> }</td>
+                    <td>@f.SectorNombre</td>
+                    <td>@(f.Modalidad != null ? ModalidadContrato.Nombres[f.Modalidad] : "")</td>
+                    <td>@f.Ingreso?.ToString("dd/MM/yyyy")</td>
+                    <td>@f.Fin?.ToString("dd/MM/yyyy")</td>
+                    <td>@(f.Decision != null ? DecisionContrato.Nombres[f.Decision] : "")</td>
+                    <td><span class="estado @(f.Ok ? "ok" : "problema")">@f.Resultado</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

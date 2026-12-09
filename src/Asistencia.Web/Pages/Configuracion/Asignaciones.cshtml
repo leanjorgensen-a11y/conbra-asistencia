@@ -1,0 +1,91 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.AsignacionesModel
+@{
+    ViewData["Title"] = "Asignaciones";
+    var activas = Model.Lista.Where(a => a.Activa).ToList();
+}
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Asignaciones</div>
+<div class="subtitulo">A qué parte de la empresa pertenece cada legajo (Central, Locales…). Se puede asignar por sector, desde la lista de Empleados marcando varias personas, o en la ficha de cada una.</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-5">
+        <div class="bloque h-100 mb-0">
+            <h2 class="h6">Lista</h2>
+            <ul class="list-unstyled mb-3">
+                @foreach (var a in Model.Lista)
+                {
+                    <li class="d-flex flex-wrap align-items-center gap-2 py-2 border-bottom">
+                        <form method="post" asp-page-handler="Guardar" class="d-flex flex-wrap gap-2 flex-grow-1">
+                            <input type="hidden" name="id" value="@a.Id" />
+                            <input name="nombre" value="@a.Nombre" maxlength="60" required class="form-control form-control-sm" style="flex: 1 1 8rem" aria-label="Nombre" />
+                            <div class="input-group input-group-sm" style="width: 9.5rem" title="Día en que empieza su período de liquidación. Vacío: el de la configuración general (día @Model.InicioGeneral). El 1 es mes calendario.">
+                                <span class="input-group-text">Período día</span>
+                                <input name="inicio" type="number" min="1" max="28" value="@a.InicioPeriodo" placeholder="@Model.InicioGeneral" class="form-control" aria-label="Día de inicio del período" />
+                            </div>
+                            <button class="btn btn-sm btn-outline-secondary">Guardar</button>
+                        </form>
+                        <a asp-page="/Empleados" asp-route-Asignacion="@a.Id" class="small text-nowrap">@Model.Activos.GetValueOrDefault(a.Id) activos</a>
+                        <form method="post" asp-page-handler="Activa">
+                            <input type="hidden" name="id" value="@a.Id" /><input type="hidden" name="activa" value="@(a.Activa ? "false" : "true")" />
+                            @if (a.Activa) { <button class="btn btn-sm btn-link p-0">desactivar</button> } else { <span class="estado info me-1">desactivada</span><button class="btn btn-sm btn-link p-0">activar</button> }
+                        </form>
+                    </li>
+                }
+            </ul>
+            <form method="post" asp-page-handler="Guardar" class="d-flex gap-2">
+                <input name="nombre" maxlength="60" required placeholder="Nueva asignación" class="form-control" />
+                <button class="btn btn-primary text-nowrap">Agregar</button>
+            </form>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="bloque h-100 mb-0 d-flex flex-column justify-content-center">
+            <div class="d-flex flex-wrap gap-3">
+                @foreach (var a in activas) { <a asp-page="/Empleados" asp-route-Asignacion="@a.Id" class="chip">@a.Nombre <strong>@Model.Activos.GetValueOrDefault(a.Id)</strong></a> }
+                <a asp-page="/Empleados" asp-route-Asignacion="0" class="chip @(Model.SinAsignar > 0 ? "elegido" : "")">Sin asignar <strong>@Model.SinAsignar</strong></a>
+            </div>
+            @if (Model.SinAsignar > 0)
+            {
+                <form method="post" asp-page-handler="TodosSinAsignar" class="d-flex flex-wrap gap-2 align-items-center mt-3"
+                      onsubmit="return confirm('¿Asignar a las @Model.SinAsignar personas activas sin asignación a ' + this.asignacion.options[this.asignacion.selectedIndex].text + '?')">
+                    <span>Asignar a las <strong>@Model.SinAsignar</strong> sin asignación:</span>
+                    <select name="asignacion" class="form-select form-select-sm" style="width: 10rem" required aria-label="Asignación">
+                        <option value="">Elegí…</option>
+                        @foreach (var a in activas) { <option value="@a.Id">@a.Nombre</option> }
+                    </select>
+                    <button class="btn btn-sm btn-outline-primary">Asignar</button>
+                </form>
+            }
+            <p class="ayuda mt-3 mb-0">"Período día": cuándo empieza el período de liquidación de cada una (Central el @Model.InicioGeneral; los locales, el 1: mes calendario). Vacío, usa el de Configuración → General. Los informes de liquidación y la planilla toman el de la asignación elegida arriba. Cuenta solo personas activas. Un nombre que ya no se usa se desactiva: deja de ofrecerse, pero quien la tiene la conserva.</p>
+        </div>
+    </div>
+</div>
+
+<h2 class="seccion-titulo">Asignar por sector</h2>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Sector</th>@foreach (var a in Model.Lista) { <th class="num">@a.Nombre</th> }<th class="num">Sin asignar</th><th>Asignar a todo el sector</th></tr></thead>
+        <tbody>
+        @foreach (var f in Model.Sectores)
+        {
+            <tr>
+                <td>@f.Sector.Descripcion <span class="ayuda small">· @f.Total</span></td>
+                @foreach (var a in Model.Lista) { <td class="num">@(f.PorAsignacion.GetValueOrDefault(a.Id) is int c and > 0 ? c : "")</td> }
+                <td class="num @(f.SinAsignar > 0 ? "text-danger fw-semibold" : "")">@(f.SinAsignar > 0 ? f.SinAsignar : "")</td>
+                <td>
+                    <form method="post" asp-page-handler="PorSector" class="d-flex flex-wrap gap-2 align-items-center">
+                        <input type="hidden" name="sector" value="@f.Sector.Id" />
+                        <select name="asignacion" class="form-select form-select-sm" style="width: 10rem" required aria-label="Asignación">
+                            <option value="">Elegí…</option>
+                            @foreach (var a in activas) { <option value="@a.Id">@a.Nombre</option> }
+                        </select>
+                        <div class="form-check form-check-inline m-0 small"><input type="checkbox" name="soloSinAsignar" value="true" checked class="form-check-input" id="ss-@f.Sector.Id" /><label class="form-check-label" for="ss-@f.Sector.Id">solo sin asignar</label></div>
+                        <button class="btn btn-sm btn-outline-primary">Asignar</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

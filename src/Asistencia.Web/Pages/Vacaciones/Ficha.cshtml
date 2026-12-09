@@ -1,0 +1,252 @@
+@page
+@model Asistencia.Web.Pages.Vacaciones.FichaModel
+@using Asistencia.Datos.Calculo
+@{
+    var e = Model.Empleado;
+    ViewData["Title"] = $"Vacaciones: {e.Apellido}, {e.Nombre}";
+    var hoy = DateOnly.FromDateTime(DateTime.Today);
+    var baseAntig = e.FechaReconocida ?? e.FechaIngreso;
+    var antig = baseAntig is DateOnly b ? CalculoVacaciones.AntiguedadAnios(b, hoy) : (int?)null;
+    bool liquidado = Model.Periodos.Any(p => p.Tipo == TipoPeriodoVacaciones.Liquidacion && p.AnuladoEn == null);
+    // Los años viejos sin saldo ni tomas (Bragatex los dejo en 0) van ocultos para no alargar la tabla.
+    bool Visible(VacacionSaldo s) => s.Anio >= hoy.Year - 1 || Model.Disponibles.GetValueOrDefault(s.Anio) != 0 || Model.Tomado.ContainsKey(s.Anio);
+    int ocultos = Model.Saldos.Count(s => !Visible(s));
+}
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a vacaciones</a>
+<div class="bloque d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div>
+        <div class="titulo-pagina mb-0">@e.Apellido, @e.Nombre</div>
+        <div class="ayuda fs-6">Legajo <strong>@e.Legajo</strong> · @(e.Seccion?.Descripcion ?? "Sin sector") · Ingreso @(e.FechaIngreso?.ToString("dd/MM/yyyy") ?? "sin cargar")@(antig is int a ? $" · {a} {(a == 1 ? "año" : "años")} de antigüedad" : "")
+            @if (e.FechaIngreso != null && e.FechaAlta != null && e.FechaAlta != e.FechaIngreso) { <span class="small">(alta en Cronos @e.FechaAlta.Value.ToString("dd/MM/yyyy"))</span> }</div>
+        <form method="post" asp-page-handler="Fechas" asp-route-id="@e.Id" class="d-flex flex-wrap align-items-center gap-2 mt-2">
+            <label class="ayuda mb-0" for="fi">Ingreso</label>
+            <input type="date" name="fechaIngreso" id="fi" value="@e.FechaIngreso?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 11rem" />
+            <label class="ayuda mb-0 ms-2" for="fr">Antigüedad reconocida desde</label>
+            <input type="date" name="fechaReconocida" id="fr" value="@e.FechaReconocida?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" style="width: 11rem" />
+            <button class="btn btn-sm btn-outline-secondary">Guardar</button>
+            <span class="ayuda small">La reconocida, solo si es distinta del ingreso.</span>
+        </form>
+    </div>
+    <div class="text-center numero-enrolar">
+        <div class="ayuda small">Disponible</div>
+        <div class="numero">@Model.DisponibleTotal</div>
+        <div class="ayuda small">días hábiles</div>
+    </div>
+    <a asp-page="/Empleado" asp-route-id="@e.Id" class="btn btn-outline-primary align-self-start">Ver fichadas</a>
+</div>
+
+@if (e.FechaIngreso == null)
+{
+    <div class="alert alert-warning">Falta la <strong>fecha de ingreso real</strong>: cargala arriba para calcular el saldo. El alta de Cronos@(e.FechaAlta is DateOnly fa ? $" ({fa:dd/MM/yyyy})" : "") no se usa porque muchas veces es el día en que se cargó a la persona en Cronos.</div>
+}
+
+<div class="row g-3">
+    <div class="col-xxl-5">
+        <div class="bloque h-100">
+            <h2 class="h5">Cargar vacaciones</h2>
+            <form method="post" asp-page-handler="Tomar" asp-route-id="@e.Id" id="formToma" class="row g-3">
+                <div class="col-6"><label class="form-label" for="tDesde">Desde</label><input type="date" name="desde" id="tDesde" required class="form-control" /></div>
+                <div class="col-6"><label class="form-label" for="tHasta">Hasta (inclusive)</label><input type="date" name="hasta" id="tHasta" required class="form-control" /></div>
+                <div class="col-12"><label class="form-label" for="tObs">Observación (opcional)</label><input name="observacion" id="tObs" maxlength="500" class="form-control" /></div>
+                <div class="col-12"><div id="tPrevia" class="ayuda">Elegí las fechas para ver cuántos días hábiles son y de qué años se descuentan.</div></div>
+                <div class="col-12 text-end"><button class="btn btn-primary" id="tBoton" disabled>Registrar vacaciones</button></div>
+            </form>
+            <details class="mt-3 pt-3 border-top" id="cobro">
+                <summary class="fw-semibold">Cobrar días no gozados</summary>
+                <p class="ayuda mt-2 mb-2">Para quien prefiere cobrar parte de sus días en lugar de tomarlos: se descuentan del saldo (el año más viejo primero) con su recibo. No pide fechas ni carga nada en el fichero.</p>
+                <form method="post" asp-page-handler="Cobrar" asp-route-id="@e.Id" class="row g-2 align-items-end"
+                      onsubmit="return confirm('¿Descontar ' + this.dias.value + ' días para cobrar?')">
+                    <div class="col-4"><label class="form-label" for="cDias">Días</label><input type="number" name="dias" id="cDias" data-previa="cPrevia" min="1" max="@Math.Max(1, Model.DisponibleTotal)" required class="form-control" /></div>
+                    <div class="col-8"><label class="form-label" for="cObs">Observación (opcional)</label><input name="observacion" id="cObs" maxlength="500" class="form-control" /></div>
+                    <div class="col-12"><div id="cPrevia" class="ayuda">Tiene @Model.DisponibleTotal días disponibles.</div></div>
+                    <div class="col-12 text-end"><button class="btn btn-outline-primary" @(Model.DisponibleTotal > 0 ? "" : "disabled")>Descontar para cobrar</button></div>
+                </form>
+            </details>
+            <details class="mt-3 pt-3 border-top" id="compensacion">
+                <summary class="fw-semibold">Compensar horas adeudadas</summary>
+                <p class="ayuda mt-2 mb-2">Para quien pide entregar días de vacaciones por horas que no trabajó: se descuentan del saldo (el año más viejo primero) con su recibo. No pide fechas ni carga nada en el fichero.</p>
+                <form method="post" asp-page-handler="Compensar" asp-route-id="@e.Id" class="row g-2 align-items-end"
+                      onsubmit="return confirm('¿Descontar ' + this.dias.value + ' días para compensar horas adeudadas?')">
+                    <div class="col-4"><label class="form-label" for="hDias">Días</label><input type="number" name="dias" id="hDias" data-previa="hPrevia" min="1" max="@Math.Max(1, Model.DisponibleTotal)" required class="form-control" /></div>
+                    <div class="col-8"><label class="form-label" for="hObs">Observación (opcional)</label><input name="observacion" id="hObs" maxlength="500" placeholder="Ej.: horas adeudadas de septiembre" class="form-control" /></div>
+                    <div class="col-12"><div id="hPrevia" class="ayuda">Tiene @Model.DisponibleTotal días disponibles.</div></div>
+                    <div class="col-12 text-end"><button class="btn btn-outline-primary" @(Model.DisponibleTotal > 0 ? "" : "disabled")>Descontar para compensar</button></div>
+                </form>
+            </details>
+        </div>
+    </div>
+    <div class="col-xxl-7">
+        <div class="tabla h-100">
+            <table class="table mb-0">
+                <thead><tr><th>Año</th><th class="text-end">Le corresponden</th><th class="text-end">Tomado</th><th class="text-end">Disponible</th><th></th></tr></thead>
+                <tbody>
+                @if (Model.Saldos.Count == 0) { <tr><td colspan="5" class="sin-datos">Sin saldos todavía.</td></tr> }
+                @foreach (var s in Model.Saldos)
+                {
+                    int disp = Model.Disponibles.GetValueOrDefault(s.Anio);
+                    <tr class="@(disp == 0 ? "text-muted" : "") @(Visible(s) ? "" : "anio-oculto d-none")">
+                        <td class="fw-semibold">@s.Anio</td>
+                        <td class="text-end">
+                            @s.Base
+                            @if (s.DiasAjustado != null) { <span class="ayuda small d-block" title="Ajustado por @s.AjustadoPor el @s.AjustadoEn?.ToLocalTime().ToString("dd/MM/yyyy")">ajustado (calculado: @s.DiasGenerados)</span> }
+                            else { <span class="ayuda small d-block">@(s.TipoCalculo == CalculoVacaciones.Prorrateo ? "prorrateo" : s.AntiguedadAnios == 1 ? "1 año" : $"{s.AntiguedadAnios} años")</span> }
+                        </td>
+                        <td class="text-end">@Model.Tomado.GetValueOrDefault(s.Anio)</td>
+                        <td class="text-end fw-semibold">@disp</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="collapse" data-bs-target="#aj@(s.Anio)">ajustar</button>
+                        </td>
+                    </tr>
+                    <tr class="collapse @(Visible(s) ? "" : "anio-oculto-aj")" id="aj@(s.Anio)">
+                        <td colspan="5">
+                            <form method="post" asp-page-handler="Ajustar" asp-route-id="@e.Id" class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="hidden" name="anio" value="@s.Anio" />
+                                <span class="ayuda">Le corresponden en @s.Anio, antes de las tomas:</span>
+                                <input type="number" name="dias" min="0" max="60" value="@s.Base" class="form-control form-control-sm" style="width: 6rem" />
+                                <button class="btn btn-sm btn-outline-primary">Guardar ajuste</button>
+                                <span class="ayuda small">Por ejemplo, para descontar lo tomado antes de usar el sistema. Queda registrado quién lo hizo.</span>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                @if (ocultos > 0)
+                {
+                    var verMas = ocultos == 1 ? "Ver 1 año anterior sin saldo" : $"Ver {ocultos} años anteriores sin saldo";
+                    <tr><td colspan="5" class="text-center">
+                        <button type="button" class="btn btn-link btn-sm" data-mas="@verMas"
+                                onclick="var abrir = this.textContent.trim() !== 'Ver menos'; document.querySelectorAll('.anio-oculto').forEach(function (r) { r.classList.toggle('d-none', !abrir); }); this.textContent = abrir ? 'Ver menos' : this.dataset.mas;">@verMas</button>
+                    </td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<h2 class="h5 mt-4">Tomas y recibos</h2>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Recibo</th><th>Período</th><th>Estado</th><th class="text-end">Días hábiles</th><th>Se descuenta de</th><th>Firmado</th><th></th></tr></thead>
+        <tbody>
+        @if (Model.Periodos.Count == 0) { <tr><td colspan="7" class="sin-datos">No tiene tomas cargadas.</td></tr> }
+        @foreach (var p in Model.Periodos)
+        {
+            bool anulado = p.AnuladoEn != null;
+            // Estado: anulada, o segun las fechas (programada, en curso, tomada); la liquidacion por baja, liquidada.
+            var (estado, clase) = anulado ? ("Anulada", "problema")
+                : p.Tipo == TipoPeriodoVacaciones.Liquidacion ? ("Liquidada", "info")
+                : p.Tipo == TipoPeriodoVacaciones.Cobro ? ("Cobrada", "info")
+                : p.Tipo == TipoPeriodoVacaciones.Compensacion ? ("Compensada", "info")
+                : p.Desde > hoy ? ("Programada", "atencion")
+                : p.Hasta >= hoy ? ("En curso", "ok")
+                : ("Tomada", "ok");
+            <tr>
+                <td class="text-nowrap">@p.NumeroRecibo</td>
+                <td>
+                    @if (p.Tipo == TipoPeriodoVacaciones.Liquidacion) { <span>Liquidación por baja</span> }
+                    else if (p.Tipo == TipoPeriodoVacaciones.Cobro) { <span>Días no gozados, cobrados</span> <span class="ayuda small text-nowrap">(@p.CargadoEn.ToLocalTime().ToString("dd/MM/yyyy"))</span> }
+                    else if (p.Tipo == TipoPeriodoVacaciones.Compensacion) { <span>Días entregados por horas adeudadas</span> <span class="ayuda small text-nowrap">(@p.CargadoEn.ToLocalTime().ToString("dd/MM/yyyy"))</span> }
+                    else { <span class="text-nowrap">@p.Desde?.ToString("dd/MM/yyyy") al @p.Hasta?.ToString("dd/MM/yyyy")</span> }
+                    @if (!string.IsNullOrEmpty(p.Observacion)) { <div class="ayuda small">@p.Observacion</div> }
+                </td>
+                <td>
+                    <span class="estado @clase" title="@(anulado ? "No descuenta días" : "")">@estado</span>
+                    @if (anulado) { <div class="ayuda small text-nowrap">@p.AnuladoEn!.Value.ToLocalTime().ToString("dd/MM/yyyy") · @p.AnuladoPor</div> }
+                </td>
+                <td class="text-end">@p.DiasHabiles</td>
+                <td>@string.Join(" · ", p.Imputaciones.OrderBy(i => i.Anio).Select(i => $"{i.Anio}: {i.Dias}"))</td>
+                <td>
+                    @if (Model.ConReciboFirmado.Contains(p.Id)) { <a asp-page-handler="ReciboFirmado" asp-route-id="@e.Id" asp-route-periodo="@p.Id" target="_blank">📎 ver</a> }
+                    @if (!anulado)
+                    {
+                        <form method="post" asp-page-handler="SubirRecibo" asp-route-id="@e.Id" enctype="multipart/form-data" class="d-inline">
+                            <input type="hidden" name="periodo" value="@p.Id" />
+                            <label class="btn btn-link btn-sm p-0 mb-0 ms-1">@(Model.ConReciboFirmado.Contains(p.Id) ? "reemplazar" : "subir")<input type="file" name="archivo" accept="@Comprobantes.Aceptados" hidden onchange="this.form.submit()" /></label>
+                        </form>
+                    }
+                </td>
+                <td class="text-end text-nowrap">
+                    @if (!anulado)
+                    {
+                        <a asp-page="Recibo" asp-route-id="@p.Id" target="_blank" class="btn btn-link btn-sm p-0">imprimir</a>
+                        @if (p.Tipo == TipoPeriodoVacaciones.Toma)
+                        {
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-2" data-bs-toggle="collapse" data-bs-target="#ed@(p.Id)">corregir</button>
+                        }
+                        <form method="post" asp-page-handler="Anular" asp-route-id="@e.Id" class="d-inline" onsubmit="return confirm('¿Anular el recibo @p.NumeroRecibo? Los días vuelven al saldo@(p.NovedadId != null ? " y el fichero vuelve a pedir fichadas esos días" : "").')">
+                            <input type="hidden" name="periodo" value="@p.Id" />
+                            <button class="btn btn-link btn-sm p-0 ms-2 text-danger">anular</button>
+                        </form>
+                    }
+                </td>
+            </tr>
+            @if (!anulado && p.Tipo == TipoPeriodoVacaciones.Toma)
+            {
+                <tr class="collapse" id="ed@(p.Id)">
+                    <td colspan="7">
+                        <form method="post" asp-page-handler="Editar" asp-route-id="@e.Id" class="d-flex flex-wrap align-items-end gap-2">
+                            <input type="hidden" name="periodo" value="@p.Id" />
+                            <div><label class="form-label small mb-0">Desde</label><input type="date" name="desde" value="@p.Desde?.ToString("yyyy-MM-dd")" required class="form-control form-control-sm" /></div>
+                            <div><label class="form-label small mb-0">Hasta</label><input type="date" name="hasta" value="@p.Hasta?.ToString("yyyy-MM-dd")" required class="form-control form-control-sm" /></div>
+                            <div class="flex-grow-1"><label class="form-label small mb-0">Observación</label><input name="observacion" value="@p.Observacion" maxlength="500" class="form-control form-control-sm" /></div>
+                            <button class="btn btn-sm btn-primary">Guardar</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        }
+        </tbody>
+    </table>
+</div>
+
+@if (!liquidado && Model.Saldos.Count > 0)
+{
+    <details class="bloque mt-3">
+        <summary class="fw-semibold">Liquidación por baja</summary>
+        <p class="ayuda mt-2 mb-2">Liquida todo el saldo pendiente. El año de la baja se calcula prorrateado (1 día cada 20 trabajados). El comprobante no lleva montos.</p>
+        <form method="post" asp-page-handler="Liquidar" asp-route-id="@e.Id" class="d-flex flex-wrap align-items-end gap-2" onsubmit="return confirm('¿Liquidar el saldo pendiente?')">
+            <div><label class="form-label small mb-0" for="lFecha">Fecha de baja</label><input type="date" name="fecha" id="lFecha" value="@(e.FechaBaja?.ToString("yyyy-MM-dd") ?? hoy.ToString("yyyy-MM-dd"))" required class="form-control" /></div>
+            <button class="btn btn-outline-danger">Liquidar</button>
+            <span id="lPrevia" class="ayuda"></span>
+        </form>
+    </details>
+}
+
+@section Scripts {
+<script>
+    (function () {
+        var desde = document.getElementById('tDesde'), hasta = document.getElementById('tHasta'), previa = document.getElementById('tPrevia'), boton = document.getElementById('tBoton');
+        var base = location.pathname + '?id=@e.Id&handler=';
+        function calcular() {
+            boton.disabled = true;
+            if (!desde.value || !hasta.value) return;
+            fetch(base + 'Previa&desde=' + desde.value + '&hasta=' + hasta.value).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.error) { previa.innerHTML = '<span class="text-danger fw-semibold"></span>'; previa.firstChild.textContent = d.error; return; }
+                previa.textContent = d.dias + (d.dias === 1 ? ' día hábil' : ' días hábiles') + '. Se descuentan de: ' + d.detalle.map(function (x) { return x.anio + ' (' + x.dias + ')'; }).join(', ') + '.';
+                boton.disabled = false;
+            });
+        }
+        desde.addEventListener('change', function () { if (!hasta.value || hasta.value < desde.value) hasta.value = desde.value; calcular(); });
+        hasta.addEventListener('change', calcular);
+        // Cobro y compensacion de horas: de que años salen los dias (el mas viejo primero), con los disponibles de la tabla.
+        var disponibles = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Disponibles.Where(x => x.Value > 0).Select(x => new[] { x.Key, x.Value })));
+        document.querySelectorAll('[data-previa]').forEach(function (cDias) {
+            var cPrevia = document.getElementById(cDias.dataset.previa);
+            cDias.addEventListener('input', function () {
+                var resta = parseInt(cDias.value, 10) || 0, partes = [];
+                disponibles.forEach(function (x) { if (resta <= 0) return; var usa = Math.min(resta, x[1]); partes.push(x[0] + ' (' + usa + ')'); resta -= usa; });
+                cPrevia.textContent = !cDias.value ? 'Tiene @Model.DisponibleTotal días disponibles.'
+                    : resta > 0 ? 'No le alcanza el saldo: le faltan ' + resta + ' días.' : 'Se descuentan de: ' + partes.join(', ') + '.';
+            });
+        });
+        var lf = document.getElementById('lFecha'), lp = document.getElementById('lPrevia');
+        function previaBaja() {
+            if (!lf || !lf.value) return;
+            fetch(base + 'PreviaBaja&fecha=' + lf.value).then(function (r) { return r.json(); }).then(function (d) {
+                lp.textContent = 'Se liquidarían ' + d.total + ' días: ' + d.detalle.map(function (x) { return x.anio + ' (' + x.dias + ')'; }).join(', ');
+            });
+        }
+        if (lf) { lf.addEventListener('change', previaBaja); document.querySelector('details.bloque')?.addEventListener('toggle', previaBaja); }
+    })();
+</script>
+}

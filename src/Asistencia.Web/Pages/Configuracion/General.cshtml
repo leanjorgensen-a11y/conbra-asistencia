@@ -1,0 +1,272 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.GeneralModel
+@{ ViewData["Title"] = "General y reglas"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">General y reglas</div>
+<div class="subtitulo">Los cambios se aplican para todos los usuarios apenas se guardan.</div>
+<form method="post" enctype="multipart/form-data">
+    <div asp-validation-summary="All" class="text-danger mb-3"></div>
+    <div class="bloque">
+        <h2 class="h5 mb-3">Cómo se ve el sistema</h2>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="NombreProducto" class="form-label">Nombre del sistema</label>
+                <input asp-for="NombreProducto" class="form-control" />
+                <div class="form-text">Aparece en el menú, en la pantalla de ingreso y en la pestaña del navegador.</div>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="NombreEmpresa" class="form-label">Empresa (opcional)</label>
+                <input asp-for="NombreEmpresa" class="form-control" />
+                <div class="form-text">Se muestra debajo del nombre del sistema.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="ColorPrincipal" class="form-label">Color principal</label>
+                <input asp-for="ColorPrincipal" type="color" class="form-control form-control-color w-100" />
+                <div class="form-text">Botones y menú seleccionado. Los colores de estado (verde, ámbar, rojo) no cambian.</div>
+            </div>
+            <div class="col-md-5">
+                <label asp-for="Logo" class="form-label">Logo (PNG o JPG, hasta 300 KB)</label>
+                <input asp-for="Logo" type="file" accept="image/png,image/jpeg" class="form-control" />
+            </div>
+            <div class="col-md-4">
+                @if (Model.TieneLogo)
+                {
+                    <div class="form-label">Logo actual</div>
+                    <img src="/Marca?handler=Logo" alt="Logo" style="max-height:56px" class="border rounded p-1 bg-white" />
+                    <div class="form-check mt-2">
+                        <input asp-for="QuitarLogo" class="form-check-input" />
+                        <label asp-for="QuitarLogo" class="form-check-label">Quitar el logo</label>
+                    </div>
+                }
+            </div>
+            <div class="col-md-5">
+                <label asp-for="Imagen" class="form-label">Imagen institucional (PNG o JPG, hasta 1 MB)</label>
+                <input asp-for="Imagen" type="file" accept="image/png,image/jpeg" class="form-control" />
+                <div class="form-text">Una foto de la empresa: se muestra en el encabezado del inicio. Mejor apaisada.</div>
+            </div>
+            <div class="col-md-4">
+                @if (Model.TieneImagen)
+                {
+                    <div class="form-label">Imagen actual</div>
+                    <img src="/Marca?handler=Imagen" alt="Imagen institucional" style="max-height:80px; max-width:100%" class="border rounded" />
+                    <div class="form-check mt-2">
+                        <input asp-for="QuitarImagen" class="form-check-input" />
+                        <label asp-for="QuitarImagen" class="form-check-label">Quitar la imagen</label>
+                    </div>
+                }
+            </div>
+            <div class="col-md-5">
+                <label asp-for="Portada" class="form-label">Imagen de portada (PNG o JPG, hasta 2 MB)</label>
+                <input asp-for="Portada" type="file" accept="image/png,image/jpeg" class="form-control" />
+                <div class="form-text">La foto de fondo de la pantalla de ingreso. El formulario va al medio, sobre la foto. Sin portada se usa la de fábrica.</div>
+            </div>
+            <div class="col-md-4">
+                <div class="form-label">Portada actual</div>
+                <img src="@(Model.TienePortada ? "/Marca?handler=Portada" : "/img/ingreso.jpg")" alt="Imagen de portada" style="max-height:80px; max-width:100%" class="border rounded" />
+                @if (Model.TienePortada)
+                {
+                    <div class="form-check mt-2">
+                        <input asp-for="QuitarPortada" class="form-check-input" />
+                        <label asp-for="QuitarPortada" class="form-check-label">Quitar la portada (vuelve la de fábrica)</label>
+                    </div>
+                }
+                else
+                {
+                    <div class="form-text">La de fábrica.</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="bloque">
+        <h2 class="h5 mb-3">Reglas de cálculo</h2>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="MinutosDuplicado" class="form-label">Fichadas repetidas</label>
+                <div class="input-group"><input asp-for="MinutosDuplicado" class="form-control" /><span class="input-group-text">minutos</span></div>
+                <div class="form-text">Si alguien ficha dos veces dentro de este tiempo, la segunda no se cuenta.</div>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label">Franja del almuerzo</label>
+                <div class="input-group">
+                    <span class="input-group-text">desde</span><input asp-for="AlmuerzoDesde" type="time" class="form-control" />
+                    <span class="input-group-text">hasta</span><input asp-for="AlmuerzoHasta" type="time" class="form-control" />
+                </div>
+                <div class="form-text">Una salida que empieza en esta franja se toma como almuerzo…</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="AlmuerzoMaxMinutos" class="form-label">Duración máxima</label>
+                <div class="input-group"><input asp-for="AlmuerzoMaxMinutos" class="form-control" /><span class="input-group-text">minutos</span></div>
+                <div class="form-text">…si no dura más que esto.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="HorasRelojSinDatos" class="form-label">Aviso de reloj sin datos</label>
+                <div class="input-group"><input asp-for="HorasRelojSinDatos" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">Pasado este tiempo sin fichadas nuevas, el reloj aparece en rojo en el inicio.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="MaxHorasTurno" class="form-label">Duración máxima de un turno</label>
+                <div class="input-group"><input asp-for="MaxHorasTurno" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">Una entrada y una salida más separadas que esto no se toman como el mismo turno.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="HorasEntreJornadas" class="form-label">Separación entre jornadas</label>
+                <div class="input-group"><input asp-for="HorasEntreJornadas" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">Si alguien sale y vuelve antes de este tiempo, es la misma jornada (almuerzo, trámite).</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="HorasTurnoLargo" class="form-label">Aviso de turno largo</label>
+                <div class="input-group"><input asp-for="HorasTurnoLargo" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">Un turno más largo que esto se marca para revisar.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="ToleranciaEntradaMinutos" class="form-label">Tolerancia de entrada</label>
+                <div class="input-group"><input asp-for="ToleranciaEntradaMinutos" class="form-control" /><span class="input-group-text">minutos</span></div>
+                <div class="form-text">Hoy, "Todavía no fichó" aparece recién pasada su hora de entrada más este tiempo. Antes figura "Entra más tarde".</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="SaldoHorasDesde" class="form-label">Saldo de horas desde</label>
+                <input asp-for="SaldoHorasDesde" type="date" class="form-control" />
+                <div class="form-text">Lo que le falta a alguien en un día trabajado queda como deuda y se descuenta de sus extras siguientes (una hora al 100 cubre dos). Vacío = no se usa.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="ToleranciaFaltanteMinutos" class="form-label">Faltante que no es deuda</label>
+                <div class="input-group"><input asp-for="ToleranciaFaltanteMinutos" class="form-control" /><span class="input-group-text">minutos</span></div>
+                <div class="form-text">Si en el día le falta menos que esto, no suma deuda.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="UnidadDeudaMinutos" class="form-label">La deuda del día se cuenta por</label>
+                <select asp-for="UnidadDeudaMinutos" class="form-select">
+                    <option value="1">minuto</option>
+                    <option value="15">cuartos de hora</option>
+                    <option value="30">medias horas</option>
+                    <option value="60">horas completas</option>
+                </select>
+                <div class="form-text">Lo que le falta en el día se redondea hacia arriba a esta unidad (como Cronos: medias horas).</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="InicioPeriodoLiquidacion" class="form-label">El período de liquidación empieza el día</label>
+                <div class="input-group"><input asp-for="InicioPeriodoLiquidacion" type="number" min="1" max="28" class="form-control" /><span class="input-group-text">de cada mes</span></div>
+                <div class="form-text">28 = del 28 al 27 del mes siguiente. 1 = el mes calendario. Lo usan la planilla, Horas a liquidar y los envíos por correo.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="TramoMinimoMinutos" class="form-label">Tramo mínimo</label>
+                <div class="input-group"><input asp-for="TramoMinimoMinutos" class="form-control" /><span class="input-group-text">minutos</span></div>
+                <div class="form-text">Una entrada y una salida más cortas que esto, solas en el día, se marcan incompletas (casi siempre fichó dos veces la entrada o la salida).</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="FinTurnoNoche" class="form-label">Turno noche: sale después de las</label>
+                <input asp-for="FinTurnoNoche" type="time" class="form-control" />
+                <div class="form-text">Una semana en la que la mayoría de los días sale al día siguiente después de esta hora es de turno noche (para el sábado compensable).</div>
+            </div>
+            <div class="col-md-8">
+                <label asp-for="SiglasMotivos" class="form-label">Siglas de los motivos</label>
+                <input asp-for="SiglasMotivos" class="form-control" placeholder="ART, CM, HS" />
+                <div class="form-text">Quedan en mayúsculas al mostrar los motivos: "CM X 48 HS" se ve "CM x 48 HS". Separadas por coma.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="MesesSinActividad" class="form-label">Persona sin actividad</label>
+                <div class="input-group"><input asp-for="MesesSinActividad" class="form-control" /><span class="input-group-text">meses</span></div>
+                <div class="form-text">Sin fichar durante este tiempo, aparece en Empleados para darla de baja.</div>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="DiasPosibleBaja" class="form-label">Posible baja</label>
+                <div class="input-group"><input asp-for="DiasPosibleBaja" class="form-control" /><span class="input-group-text">días hábiles</span></div>
+                <div class="form-text">Sin fichar y sin una novedad que lo justifique: aparece en el informe Posibles bajas.</div>
+            </div>
+        </div>
+    </div>
+    <div class="bloque">
+        <h2 class="h5">Horas extras</h2>
+        <p class="ayuda">Valores tomados de Cronos. El redondeo de cada concepto (cada 30 minutos con 5 de tolerancia) se toma de los conceptos.</p>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label asp-for="DescansoIncluidoMinutos" class="form-label">Descanso incluido en horarios fijos</label>
+                <div class="input-group"><input asp-for="DescansoIncluidoMinutos" class="form-control" /><span class="input-group-text">min</span></div>
+                <div class="form-text">En 7 a 15 con 30 min hay que trabajar 7:30. Si se toma más almuerzo y lo devuelve al final, no es extra.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="HorasJornadaConDescanso" class="form-label">Descanso solo en jornadas de más de</label>
+                <div class="input-group"><input asp-for="HorasJornadaConDescanso" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">Un sábado de 8 a 12 son 4 horas de trabajo, sin descanso. Una pausa cargada en el horario se respeta siempre.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="LactanciaMinutosPorJornada" class="form-label">Lactancia: menos por cada 8 h</label>
+                <div class="input-group"><input asp-for="LactanciaMinutosPorJornada" class="form-control" /><span class="input-group-text">min</span></div>
+                <div class="form-text">Proporcional a la jornada: con 60, en 8 h debe 7 y en 4 h, 3:30. Lo que trabaje de más es extra.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="LactanciaMeses" class="form-label">Lactancia: dura</label>
+                <div class="input-group"><input asp-for="LactanciaMeses" class="form-control" /><span class="input-group-text">meses</span></div>
+                <div class="form-text">Lo que se propone al cargarla en la ficha (se puede cambiar).</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="ExtrasMinimoMinutos" class="form-label">Mínimo de extras por día</label>
+                <div class="input-group"><input asp-for="ExtrasMinimoMinutos" class="form-control" /><span class="input-group-text">min</span></div>
+                <div class="form-text">Menos que esto en el día no se paga.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="ExtrasMaximoHoras" class="form-label">Máximo de extras por día</label>
+                <div class="input-group"><input asp-for="ExtrasMaximoHoras" class="form-control" /><span class="input-group-text">horas</span></div>
+                <div class="form-text">0 = sin tope.</div>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="SabadoInglesDesde" class="form-label">Sábado inglés desde</label>
+                <input asp-for="SabadoInglesDesde" type="time" class="form-control" />
+                <div class="form-text">Desde esta hora del sábado, y el domingo, las extras van al 100 %.</div>
+            </div>
+            <div class="col-md-6">
+                <div class="form-check mt-md-4">
+                    <input asp-for="DomingoAl100" class="form-check-input" />
+                    <label asp-for="DomingoAl100" class="form-check-label">El domingo se paga todo al 100 %</label>
+                </div>
+                <div class="form-check">
+                    <input asp-for="SabadoInglesTodoAl100" class="form-check-input" />
+                    <label asp-for="SabadoInglesTodoAl100" class="form-check-label">El sábado, desde la hora del sábado inglés, todo al 100 %</label>
+                </div>
+                <div class="form-text">También las horas normales, como en Cronos: para quien tiene el domingo o el sábado a la tarde dentro de su turno.</div>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="ConceptoDiaSinHorario" class="form-label">Trabajo en un día que no tiene horario</label>
+                <select asp-for="ConceptoDiaSinHorario" class="form-select">
+                    <option value="@Asistencia.Datos.ValoresConfiguracion.SinConcepto">No se paga solo: queda marcado para que RRHH lo revise</option>
+                    @foreach (var c in Model.ConceptosHoras)
+                    {
+                        <option value="@c.Codigo">Se paga como @c.Etiqueta</option>
+                    }
+                </select>
+                <div class="form-text">Por ejemplo, el sábado de alguien con horario de lunes a viernes. Después de la hora del sábado inglés, y el domingo, va al 100 %.</div>
+            </div>
+        </div>
+    </div>
+    <div class="bloque">
+        <h2 class="h5">Horas nocturnas</h2>
+        <p class="ayuda">Para el plus nocturno: lo trabajado en esta franja se informa aparte, además de las normales y las extras. Cada horario puede usar esta franja, una propia o no contarlas (en Horarios).</p>
+        <div class="row g-3">
+            <div class="col-6 col-md-3">
+                <label asp-for="NocturnasDesde" class="form-label">Desde</label>
+                <input asp-for="NocturnasDesde" type="time" class="form-control" />
+            </div>
+            <div class="col-6 col-md-3">
+                <label asp-for="NocturnasHasta" class="form-label">Hasta</label>
+                <input asp-for="NocturnasHasta" type="time" class="form-control" />
+                <div class="form-text">Si es antes que Desde, termina al otro día.</div>
+            </div>
+            <div class="col-8 col-md-4">
+                <label asp-for="NocturnasUnidadMinutos" class="form-label">Cómo se cuentan por día</label>
+                <select asp-for="NocturnasUnidadMinutos" class="form-select">
+                    <option value="60">Horas completas (7:50 cuenta 7 h)</option>
+                    <option value="30">Cada media hora (7:50 cuenta 7:30)</option>
+                    <option value="15">Cada 15 minutos</option>
+                    <option value="1">Minuto a minuto</option>
+                </select>
+            </div>
+            <div class="col-4 col-md-2">
+                <label asp-for="NocturnasToleranciaMinutos" class="form-label">Tolerancia</label>
+                <div class="input-group"><input asp-for="NocturnasToleranciaMinutos" class="form-control" min="0" max="59" /><span class="input-group-text">min</span></div>
+                <div class="form-text">Si falta esto o menos para completar, se cuenta entera (4:50 cuenta 5 h con 10 min).</div>
+            </div>
+        </div>
+    </div>
+    <button class="btn btn-primary btn-lg">Guardar cambios</button>
+</form>

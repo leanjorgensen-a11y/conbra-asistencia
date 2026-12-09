@@ -1,0 +1,142 @@
+@page
+@model Asistencia.Web.Pages.Auditoria.IndexModel
+@{
+    ViewData["Title"] = "Auditoría";
+    string Clase(string accion) => accion switch
+    {
+        AccionesAuditoria.Alta or AccionesAuditoria.Ingreso => "ok",
+        AccionesAuditoria.Baja or AccionesAuditoria.IngresoFallido or AccionesAuditoria.Purga => "problema",
+        AccionesAuditoria.Clave => "atencion",
+        _ => "info",
+    };
+}
+<div class="titulo-pagina">Auditoría</div>
+<div class="subtitulo">Quién hizo qué y cuándo en el panel: altas, cambios y bajas de datos, ingresos y cambios de clave. Solo la ven los administradores.</div>
+
+<form method="get" class="bloque row g-3 align-items-end">
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="desde">Desde</label>
+        <input id="desde" name="Desde" type="date" value="@Model.Desde?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-6 col-md-2">
+        <label class="form-label" for="hasta">Hasta</label>
+        <input id="hasta" name="Hasta" type="date" value="@Model.Hasta?.ToString("yyyy-MM-dd")" class="form-control" />
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="usuario">Usuario</label>
+        <select id="usuario" name="Usuario" class="form-select">
+            <option value="">Todos</option>
+            @foreach (var u in Model.Usuarios) { <option selected="@(Model.Usuario == u)">@u</option> }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="accion">Acción</label>
+        <select id="accion" name="Accion" class="form-select">
+            <option value="">Todas</option>
+            @foreach (var a in AccionesAuditoria.Todas) { <option selected="@(Model.Accion == a)">@a</option> }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="tabla">Qué</label>
+        <select id="tabla" name="Tabla" class="form-select">
+            <option value="">Todo</option>
+            @foreach (var t in Model.Tablas) { <option selected="@(Model.Tabla == t)">@t</option> }
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label" for="buscar">Buscar</label>
+        <input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Nombre, número o IP" class="form-control" />
+    </div>
+    <div class="col-12 d-flex gap-2">
+        <button class="btn btn-primary d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("buscar")" /> Filtrar</button>
+        <a asp-page="Index" class="btn btn-link">Limpiar</a>
+    </div>
+</form>
+
+@if (Model.Registros.Count == 0)
+{
+    <div class="bloque"><partial name="_Vacio" model="@(("lista", "No hay registros para mostrar", (string?)"Probá con otras fechas o borrá los filtros."))" /></div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-2 ayuda">
+        <span>@Model.Total.ToString("N0") @(Model.Total == 1 ? "registro" : "registros")</span>
+        @if (Model.Paginas > 1) { <span>Página @Model.Pagina de @Model.Paginas</span> }
+    </div>
+    <div class="tabla mb-3">
+    <table class="table table-hover align-middle">
+        <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Qué</th><th>Detalle</th><th>IP</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Registros)
+        {
+            var cambios = Asistencia.Web.Pages.Auditoria.IndexModel.Cambios(r);
+            <tr>
+                <td class="text-nowrap">@r.Fecha.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                <td>@r.Usuario</td>
+                <td><span class="estado @Clase(r.Accion)">@r.Accion</span></td>
+                <td class="text-nowrap">@r.Tabla@if (r.RegistroId != null) { <span class="ayuda"> #@r.RegistroId</span> }</td>
+                <td>
+                    @r.Descripcion
+                    @if (cambios.Count > 0)
+                    {
+                        <details class="mt-1">
+                            <summary class="ayuda">@(cambios.Count == 1 ? "1 campo" : $"{cambios.Count} campos")</summary>
+                            <table class="table table-sm mb-0 mt-1 small">
+                                @if (r.Accion == AccionesAuditoria.Modificacion && cambios.Any(c => c.Antes != null))
+                                {
+                                    <thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
+                                    @foreach (var c in cambios)
+                                    {
+                                        <tr><td>@c.Campo</td><td class="text-danger">@(c.Antes ?? "(vacío)")</td><td class="text-success">@(c.Despues ?? "(vacío)")</td></tr>
+                                    }
+                                }
+                                else
+                                {
+                                    @foreach (var c in cambios)
+                                    {
+                                        <tr><td>@c.Campo</td><td>@(c.Antes ?? c.Despues)</td></tr>
+                                    }
+                                }
+                            </table>
+                        </details>
+                    }
+                </td>
+                <td class="ayuda text-nowrap">@r.Ip</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+    @if (Model.Paginas > 1)
+    {
+        <nav class="d-flex gap-2 mb-4">
+            @if (Model.Pagina > 1) { <a class="btn btn-outline-secondary btn-sm" asp-page="Index" asp-route-desde="@Model.Desde?.ToString("yyyy-MM-dd")" asp-route-hasta="@Model.Hasta?.ToString("yyyy-MM-dd")" asp-route-usuario="@Model.Usuario" asp-route-accion="@Model.Accion" asp-route-tabla="@Model.Tabla" asp-route-buscar="@Model.Buscar" asp-route-pagina="@(Model.Pagina - 1)">&larr; Más nuevos</a> }
+            @if (Model.Pagina < Model.Paginas) { <a class="btn btn-outline-secondary btn-sm" asp-page="Index" asp-route-desde="@Model.Desde?.ToString("yyyy-MM-dd")" asp-route-hasta="@Model.Hasta?.ToString("yyyy-MM-dd")" asp-route-usuario="@Model.Usuario" asp-route-accion="@Model.Accion" asp-route-tabla="@Model.Tabla" asp-route-buscar="@Model.Buscar" asp-route-pagina="@(Model.Pagina + 1)">Más viejos &rarr;</a> }
+        </nav>
+    }
+}
+
+<div class="bloque">
+    <h2 class="h6">Purgar registros viejos</h2>
+    <p class="ayuda mb-3">
+        La auditoría ocupa hoy <strong>@Asistencia.Web.Pages.Auditoria.IndexModel.Tamano(Model.TamanoBytes)</strong>
+        con <strong>@Model.TotalTabla.ToString("N0")</strong> registros@(Model.MasAntiguo != null ? $", desde el {Model.MasAntiguo.Value.ToLocalTime():dd/MM/yyyy}" : "").
+        Para que no crezca sin límite se pueden borrar los registros de un período. No se pueden borrar los de hoy, y el registro de cada purga queda siempre.
+    </p>
+    <form method="post" asp-page-handler="Purgar" class="row g-3 align-items-end"
+          data-pedir-motivo data-titulo="Purgar la auditoría" data-texto="Los registros de auditoría del período elegido se borran definitivamente. Esto no se puede deshacer.">
+        <input type="hidden" name="Motivo" />
+        <div class="col-6 col-md-3">
+            <label class="form-label" for="purgarDesde">Desde <span class="ayuda fw-normal">(vacío = desde el principio)</span></label>
+            <input id="purgarDesde" name="purgarDesde" type="date" class="form-control" max="@Model.HastaMaximo.ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-6 col-md-3">
+            <label class="form-label" for="purgarHasta">Hasta</label>
+            <input id="purgarHasta" name="purgarHasta" type="date" class="form-control" required max="@Model.HastaMaximo.ToString("yyyy-MM-dd")"
+                   value="@DateTime.Today.AddMonths(-6).ToString("yyyy-MM-dd")" />
+        </div>
+        <div class="col-md-3">
+            <button class="btn btn-outline-danger">Borrar ese período</button>
+        </div>
+    </form>
+</div>

@@ -1,0 +1,67 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.HorariosModel
+@{ ViewData["Title"] = "Horarios"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div>
+        <div class="titulo-pagina">Horarios</div>
+        <div class="subtitulo">Cómo se cuentan las horas de cada horario. Tocá la cantidad de personas para ver quiénes lo tienen.</div>
+    </div>
+    <a asp-page="HorarioEditar" class="btn btn-primary">+ Nuevo horario</a>
+</div>
+<div class="mb-3" style="max-width: 28rem">
+    <input type="search" id="buscarHorario" class="form-control" placeholder="Buscar por nombre o código" autocomplete="off" aria-label="Buscar horario" />
+</div>
+<p id="sinHorarios" class="ayuda" hidden>No hay horarios con ese nombre.</p>
+@foreach (var f in Model.Horarios)
+{
+    var h = f.Horario;
+    <div class="bloque" data-buscar="@($"{h.Descripcion} {h.Codigo}")">
+        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+            <h2 class="h5 mb-0">@h.Descripcion <span class="ayuda fw-normal fs-6">(@h.Codigo)</span></h2>
+            <span>
+                <span class="pastilla-origen">@Asistencia.Web.Servicios.TextoHorario.Tipo(h)</span>
+                @if (h.CronosId == null || !h.SincronizaCronos) { <span class="pastilla-origen">Editado acá</span> }
+                <a asp-page="Personas" asp-route-horario="@h.Id" class="estado @(f.Personas > 0 ? "ok" : "info") ms-1 text-decoration-none" title="Ver la lista">@f.Personas @(f.Personas == 1 ? "persona" : "personas") &rarr;</a>
+            </span>
+        </div>
+        <ul class="mb-2">
+            @foreach (var j in h.Jornadas.OrderBy(j => j.Orden))
+            {
+                <li>
+                    @Asistencia.Web.Servicios.TextoHorario.Jornada(j, Model.Conceptos)
+                    @if (j.Optativa) { <span class="estado info py-0">optativo: si no viene, no es ausencia</span> }
+                    @if (j.Compensable) { <span class="estado info py-0" title="Como el sábado de las 44 horas: en Cronos, la columna hDsto">compensable: si no viene, se descuenta de las extras de la semana</span> }
+                    @foreach (var (tipo, texto) in new[] { ("obligatorio", "hacerlo obligatorio"), ("optativo", "marcar como optativo"), ("compensable", "marcar como compensable") })
+                    {
+                        if (tipo == (j.Compensable ? "compensable" : j.Optativa ? "optativo" : "obligatorio")) continue;
+                        <form method="post" asp-page-handler="Dia" class="d-inline">
+                            <input type="hidden" name="jornadaId" value="@j.Id" />
+                            <input type="hidden" name="tipo" value="@tipo" />
+                            <button class="btn btn-link btn-sm p-0 ms-1">@texto</button>
+                        </form>
+                    }
+                </li>
+            }
+            @if (h.Jornadas.Count == 0) { <li class="ayuda">Sin días cargados.</li> }
+        </ul>
+        <a asp-page="HorarioEditar" asp-route-id="@h.Id" class="btn btn-sm btn-outline-primary">Editar</a>
+        <a asp-page="HorarioEditar" asp-route-copiar="@h.Id" class="btn btn-sm btn-link">Crear uno nuevo a partir de este</a>
+    </div>
+}
+
+@section Scripts {
+<script>
+    (function () {
+        // Filtra mientras se escribe, sin distinguir mayusculas ni tildes ("diseno" encuentra "DISEÑO").
+        var caja = document.getElementById('buscarHorario'), vacio = document.getElementById('sinHorarios');
+        var bloques = document.querySelectorAll('[data-buscar]');
+        function normal(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+        caja.addEventListener('input', function () {
+            var q = normal(caja.value.trim()), visibles = 0;
+            bloques.forEach(function (b) { var ok = !q || normal(b.dataset.buscar).indexOf(q) >= 0; b.hidden = !ok; if (ok) visibles++; });
+            vacio.hidden = visibles > 0;
+        });
+    })();
+</script>
+}

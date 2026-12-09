@@ -1,0 +1,33 @@
+@page
+@{
+    ViewData["Title"] = "Configuración";
+    bool esAdmin = (await Autorizacion.AuthorizeAsync(User, Politicas.Administrar)).Succeeded;
+    var opciones = new List<(string Pagina, string Icono, string Titulo, string Texto)>
+    {
+        ("Feriados", "calendario", "Feriados", "Los días feriados del año. Se pueden agregar los de la empresa."),
+        ("Motivos", "lista", "Motivos de ausencia", "Vacaciones, enfermedad, turno médico, trámite… Los que se eligen al justificar."),
+        ("Horarios", "reloj", "Horarios", "Qué horario tiene cada grupo de personas y cómo se cuentan las horas."),
+        ("Sectores", "personas", "Sectores", "Los sectores de la planta y cuántas personas tiene cada uno. Se pueden renombrar."),
+        ("Asignaciones", "lista", "Asignaciones", "Central, Locales… A qué parte de la empresa pertenece cada legajo. Se asigna por sector o por persona."),
+        ("Relojes", "reloj", "Relojes", "Direcciones de los relojes y cada cuánto se descargan las fichadas."),
+    };
+    opciones.Add(("Envios", "correo", "Informes por mail", "Todos los informes que se envían solos: a quién, cada cuánto y los últimos mails enviados. Se pueden editar y eliminar."));
+    if (esAdmin)
+    {
+        opciones.Insert(0, ("General", "marca", "General y reglas", "Nombre, logo y color del sistema. Reglas de cálculo: almuerzo, fichadas repetidas, turnos, avisos."));
+        opciones.Add(("Correo", "correo", "Correo", "Servidor de correo para enviar informes. Incluye un botón para probarlo."));
+    }
+}
+<div class="titulo-pagina">Configuración</div>
+<div class="subtitulo">Elegí qué querés ver o cambiar.</div>
+<div class="row g-3">
+    @foreach (var o in opciones)
+    {
+        <div class="col-md-6 col-xl-4">
+            <a class="tarjeta-dato" asp-page="@o.Pagina" style="border-left-color: var(--primario)">
+                <div class="d-flex align-items-center gap-2 fs-5 fw-semibold mb-1"><partial name="_Icono" model="@o.Icono" /> @o.Titulo</div>
+                <div class="ayuda">@o.Texto</div>
+            </a>
+        </div>
+    }
+</div>

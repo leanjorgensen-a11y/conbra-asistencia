@@ -1,0 +1,60 @@
+@page
+@model Asistencia.Web.Pages.Vacaciones.IndexModel
+@{ ViewData["Title"] = "Vacaciones"; }
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div>
+        <div class="titulo-pagina">Vacaciones</div>
+        <div class="subtitulo">Saldo de cada persona en días hábiles. Al cargar una toma se genera sola la novedad "Vacaciones" en el fichero.</div>
+    </div>
+</div>
+@if (Model.EsAdmin)
+{
+    <div class="bloque">
+        <h2 class="h6">Acreditación anual</h2>
+        <form method="post" asp-page-handler="Acreditar" class="row g-2 align-items-end" onsubmit="return confirm('¿Acreditar los saldos que falten hasta ' + this.anioHasta.value + '? Los años ya acreditados no se tocan.')">
+            <div class="col-auto"><label class="form-label">Hasta el año</label><input type="number" name="anioHasta" value="@Model.AnioSugerido" min="2000" max="2100" class="form-control" style="width: 8rem" /></div>
+            <div class="col-auto"><label class="form-label" for="acClave">Tu contraseña</label><input type="password" name="clave" id="acClave" required autocomplete="current-password" class="form-control" style="width: 14rem" /></div>
+            <div class="col-auto"><button class="btn btn-outline-primary">Generar acreditación</button></div>
+            <div class="col-12 ayuda">Calcula los días de cada año según la antigüedad (al 31/12) para todas las personas. Se acredita el 1/10: antes de esa fecha, el año en curso solo para casos puntuales. Solo administradores, confirmando con la contraseña.</div>
+        </form>
+    </div>
+}
+@if (!Model.HaySaldos)
+{
+    <div class="alert alert-info">Todavía no hay saldos cargados. Se importan de Bragatex o se generan con la acreditación anual.</div>
+}
+@if (Model.SinIngreso > 0)
+{
+    <p class="ayuda">@Model.SinIngreso personas no tienen cargada la fecha de ingreso real: no se les calcula el saldo hasta cargarla en su ficha de vacaciones.</p>
+}
+<form method="get" class="bloque row g-3 align-items-end">
+    <div class="col-md-5"><label class="form-label" for="buscar">Buscar</label><input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Apellido, nombre o legajo" class="form-control" /></div>
+    <div class="col-md-4">
+        <label class="form-label" for="sector">Sector</label>
+        <select id="sector" name="Sector" class="form-select">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in Model.Sectores) { <option value="@s.Id" selected="@(Model.Sector == s.Id)">@s.Descripcion</option> }
+        </select>
+    </div>
+    <div class="col-md-3"><button class="btn btn-primary w-100">Buscar</button></div>
+</form>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>Sector</th><th>Antigüedad</th><th class="text-end">Disponible</th><th>Última toma</th></tr></thead>
+        <tbody>
+        @foreach (var f in Model.Filas)
+        {
+            <tr>
+                <td>@f.Empleado.Legajo</td>
+                <td><a asp-page="Ficha" asp-route-id="@f.Empleado.Id">@f.Empleado.Apellido, @f.Empleado.Nombre</a></td>
+                <td>@f.Empleado.Seccion?.Descripcion</td>
+                <td>@(f.Antiguedad is int a ? (a == 1 ? "1 año" : $"{a} años") : "sin fecha de ingreso")</td>
+                <td class="text-end fw-semibold">@(f.Disponible is int d ? $"{d} días" : "—")</td>
+                <td>@(f.UltimaToma is { } t ? $"{t.Desde:dd/MM/yyyy} al {t.Hasta:dd/MM/yyyy}" : "")</td>
+            </tr>
+        }
+        @if (Model.Filas.Count == 0) { <tr><td colspan="6" class="sin-datos">No hay personas con esa búsqueda o sector.</td></tr> }
+        </tbody>
+    </table>
+</div>
+<p class="ayuda mt-2">@Model.Filas.Count personas.</p>

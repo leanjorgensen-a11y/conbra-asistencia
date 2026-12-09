@@ -1,0 +1,84 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.MotivosModel
+@{ ViewData["Title"] = "Motivos de ausencia"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Motivos de ausencia</div>
+<div class="subtitulo">Son las opciones que aparecen al justificar una salida o una ausencia. En cada uno se define qué hace al cargarlo: cuántos días cubre (un "CM x 48 hs" cubre 2) o, en una salida, hasta cuántas horas (una consulta familiar cubre 4: lo que pase queda sin justificar), si hay que adjuntar el comprobante y si una salida con ese motivo cuenta como trabajada (laboratorio, consulta médica: no se descuenta y puede dar extras). Cada fila se cambia y se guarda con su botón: el nombre, el código y si se pagan las horas.</div>
+
+<div class="bloque">
+    <h2 class="h5">Agregar un motivo</h2>
+    <form method="post" asp-page-handler="Agregar" class="row g-3 align-items-end">
+        <div class="col-sm-3 col-md-2"><label class="form-label">Código</label><input name="Codigo" required maxlength="10" placeholder="Ej.: ODONT" class="form-control text-uppercase" /></div>
+        <div class="col-sm-9 col-md-5"><label class="form-label">Nombre</label><input name="Descripcion" required maxlength="60" placeholder="Ej.: Turno odontológico" class="form-control" /></div>
+        <div class="col-sm-6 col-md-2">
+            <label class="form-label">Cubre</label>
+            <div class="input-group">
+                <input name="DiasQueCubre" type="number" min="1" max="365" placeholder="Desde/hasta" class="form-control" aria-label="Cantidad que cubre" />
+                <select name="Unidad" class="form-select" aria-label="Unidad"><option value="dias">días</option><option value="horas">horas</option></select>
+            </div>
+        </div>
+        <div class="col-sm-6 col-md-3">
+            <div class="form-check">
+                <input type="checkbox" name="PagaHoras" value="true" id="paga" class="form-check-input" checked />
+                <label for="paga" class="form-check-label">Se pagan esas horas</label>
+            </div>
+            <div class="form-check">
+                <input type="checkbox" name="PideComprobante" value="true" id="pide" class="form-check-input" />
+                <label for="pide" class="form-check-label">Pide comprobante</label>
+            </div>
+            <div class="form-check">
+                <input type="checkbox" name="SalidaCuentaTrabajada" value="true" id="sct" class="form-check-input" />
+                <label for="sct" class="form-check-label" title="Una salida durante el día justificada con este motivo no se descuenta y puede dar extras">La salida cuenta como trabajada</label>
+            </div>
+        </div>
+        <div class="col-12 text-end"><button class="btn btn-primary">Agregar</button></div>
+    </form>
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Motivo</th><th>Código</th><th>¿Se pagan las horas?</th><th>Al cargarlo</th><th>Origen</th></tr></thead>
+        <tbody>
+        @foreach (var j in Model.Motivos)
+        {
+            var f = $"m{j.Id}";
+            var fijo = Asistencia.Web.Pages.Configuracion.MotivosModel.EsFijo(j);
+            <tr>
+                <td style="min-width: 14rem">
+                    <input name="descripcion" form="@f" value="@j.Descripcion" required maxlength="60" readonly="@fijo" class="form-control form-control-sm fw-semibold text-uppercase" aria-label="Nombre"
+                           title="@(fijo ? "Asis lo busca por este nombre: no se puede cambiar" : null)" />
+                </td>
+                <td style="width: 8rem"><input name="codigo" form="@f" value="@j.Codigo" required maxlength="10" readonly="@fijo" class="form-control form-control-sm font-monospace text-uppercase" aria-label="Código" /></td>
+                <td>
+                    <div class="form-check mb-0">
+                        <input type="checkbox" name="pagaHoras" value="true" form="@f" id="ph@(j.Id)" class="form-check-input" checked="@j.PagaHoras" />
+                        <label for="ph@(j.Id)" class="form-check-label small">Sí</label>
+                    </div>
+                </td>
+                <td>
+                    <form id="@f" method="post" asp-page-handler="Accion" asp-route-id="@j.Id" class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="input-group input-group-sm" style="width: 12rem">
+                            <span class="input-group-text">Cubre</span>
+                            <input name="cubre" type="number" min="1" max="365" value="@(j.HorasQueCubre ?? j.DiasQueCubre)" placeholder="—" class="form-control" aria-label="Cantidad que cubre" />
+                            <select name="unidad" class="form-select" aria-label="Unidad">
+                                <option value="dias">días</option>
+                                <option value="horas" selected="@(j.HorasQueCubre != null)">horas</option>
+                            </select>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input type="checkbox" name="pideComprobante" value="true" id="pc@(j.Id)" class="form-check-input" checked="@j.PideComprobante" />
+                            <label for="pc@(j.Id)" class="form-check-label small">Pide comprobante</label>
+                        </div>
+                        <div class="form-check mb-0" title="Una salida durante el día justificada con este motivo no se descuenta de las horas y puede dar extras">
+                            <input type="checkbox" name="salidaTrabajada" value="true" id="st@(j.Id)" class="form-check-input" checked="@j.SalidaCuentaTrabajada" />
+                            <label for="st@(j.Id)" class="form-check-label small">La salida cuenta como trabajada</label>
+                        </div>
+                        <button class="btn btn-sm btn-outline-primary">Guardar</button>
+                    </form>
+                </td>
+                <td>@if (j.CronosId != null) { <span class="pastilla-origen" title="Vino de Cronos">De Cronos</span> } else { <span class="pastilla-origen">Cargado acá</span> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

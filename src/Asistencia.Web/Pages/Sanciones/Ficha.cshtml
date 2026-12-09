@@ -1,0 +1,138 @@
+@page "{id:int}"
+@model Asistencia.Web.Pages.Sanciones.FichaModel
+@using Asistencia.Datos.Entidades
+@{
+    var e = Model.Empleado;
+    ViewData["Title"] = $"Sanciones: {e.Apellido}, {e.Nombre}";
+    var vigentes = Model.Lista.Where(s => s.AnuladaEn == null).ToList();
+    var ultimoAnio = vigentes.Where(s => s.Fecha >= Model.Hoy.AddYears(-1)).ToList();
+    string Tono(string tipo) => tipo switch { TipoSancion.Suspension => "problema", TipoSancion.Apercibimiento => "atencion", _ => "info" };
+}
+@functions {
+    // Formulario de alta o correccion (s == null: nueva).
+    async Task Formulario(Sancion? s)
+    {
+        var id = s?.Id.ToString() ?? "nueva";
+        <form method="post" asp-page-handler="Guardar" asp-route-id="@Model.Id" enctype="multipart/form-data" class="row g-3 form-sancion">
+            @if (s != null) { <input type="hidden" name="sancion" value="@s.Id" /> }
+            <div class="col-sm-6 col-md-3">
+                <label class="form-label" for="tipo-@id">Tipo</label>
+                <select name="tipo" id="tipo-@id" class="form-select" required>
+                    @foreach (var t in TipoSancion.Nombres) { <option value="@t.Key" selected="@(t.Key == (s?.Tipo ?? TipoSancion.Apercibimiento))">@t.Value</option> }
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="fecha-@id">Fecha</label><input type="date" name="fecha" id="fecha-@id" required value="@((s?.Fecha ?? Model.Hoy).ToString("yyyy-MM-dd"))" class="form-control" /></div>
+            <div class="col-md-6"><label class="form-label" for="motivo-@id">Motivo</label><input name="motivo" id="motivo-@id" required maxlength="200" value="@s?.Motivo" placeholder="Ej.: ausencia sin aviso del 10/10" class="form-control" /></div>
+            <div class="col-sm-4 col-md-2"><label class="form-label" for="dias-@id">Días de sanción</label><input type="number" name="dias" id="dias-@id" min="0" max="60" value="@(s?.Dias ?? 0)" class="form-control dias-sancion" /></div>
+            <div class="col-sm-4 col-md-3 con-dias"><label class="form-label" for="desde-@id">A partir del</label><input type="date" name="desde" id="desde-@id" value="@s?.Desde?.ToString("yyyy-MM-dd")" class="form-control desde-sancion" /></div>
+            <div class="col-sm-4 col-md-3 con-dias"><label class="form-label" for="hasta-@id">Hasta</label><input type="date" name="hasta" id="hasta-@id" value="@s?.Hasta?.ToString("yyyy-MM-dd")" class="form-control hasta-sancion" /></div>
+            <div class="col-md-4 con-dias d-flex align-items-end"><div class="form-text hasta-texto mb-2">Se cuentan días corridos (sábados, domingos y feriados incluidos). Podés cambiar el "hasta".</div></div>
+            <div class="col-12"><label class="form-label" for="texto-@id">Texto de la sanción</label><textarea name="texto" id="texto-@id" rows="8" maxlength="20000" class="form-control texto-sancion" placeholder="Pegá acá el texto completo que se le entrega a la persona.">@s?.Texto</textarea></div>
+            <div class="col-md-8"><label class="form-label" for="doc-@id">Documento firmado (opcional, se puede subir después)</label><input type="file" name="documento" id="doc-@id" accept="@Comprobantes.Aceptados" class="form-control" /></div>
+            <div class="col-md-4 d-flex align-items-end justify-content-end gap-2">
+                @if (s != null) { <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#editar-@s.Id">Cancelar</button> }
+                <button class="btn btn-primary">@(s == null ? "Guardar sanción" : "Guardar cambios")</button>
+            </div>
+        </form>
+    }
+}
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a sanciones</a>
+<div class="bloque d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        <div class="titulo-pagina mb-1">@e.Apellido, @e.Nombre</div>
+        <div class="ayuda">Legajo <strong class="text-body">@e.Legajo</strong> · @(e.Seccion?.Descripcion ?? "Sin sector")@if (!e.Activo) { <span class="estado problema ms-2">Dado de baja</span> }</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="chip">En el último año <strong>@ultimoAnio.Count</strong></span>
+        @foreach (var g in ultimoAnio.GroupBy(s => s.Tipo)) { <span class="estado @Tono(g.Key)">@g.Count() @TipoSancion.Nombres[g.Key].ToLowerInvariant()</span> }
+        <a asp-page="/Empleado" asp-route-id="@e.Id" class="btn btn-outline-primary">Ficha del empleado</a>
+    </div>
+</div>
+
+<div class="bloque">
+    <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-bs-toggle="collapse" data-bs-target="#nuevaSancion" aria-expanded="@(Model.Lista.Count == 0 ? "true" : "false")"><partial name="_Icono" model="@("mas")" /> Nueva sanción</button>
+    <div class="collapse @(Model.Lista.Count == 0 ? "show" : "")" id="nuevaSancion">
+        <div class="pt-3">@{ await Formulario(null); }</div>
+    </div>
+</div>
+
+<h2 class="seccion-titulo">Historial</h2>
+@if (Model.Lista.Count == 0)
+{
+    <div class="bloque p-0"><partial name="_Vacio" model="@(("informe", "Sin sanciones", (string?)"Esta persona no tiene sanciones cargadas."))" /></div>
+}
+@foreach (var s in Model.Lista)
+{
+    bool anulada = s.AnuladaEn != null;
+    <div class="bloque sancion @(anulada ? "anulada" : "")">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="estado @Tono(s.Tipo)">@TipoSancion.Nombres[s.Tipo]</span>
+                    <strong>@s.Fecha.ToString("dd/MM/yyyy")</strong>
+                    @if (s.Dias > 0) { <span class="pastilla-origen">@s.Dias @(s.Dias == 1 ? "día" : "días"): del @s.Desde?.ToString("dd/MM") al @s.Hasta?.ToString("dd/MM/yyyy")</span> }
+                    @if (anulada) { <span class="estado problema">Anulada</span> }
+                    else if (s.Documento != null) { <span class="estado ok"><partial name="_Icono" model="@("ok")" /> Firmada</span> }
+                    else { <span class="estado atencion">Pendiente de firma</span> }
+                </div>
+                <div>@s.Motivo</div>
+                <div class="ayuda small">Cargó @s.CargadoPor el @s.CargadoEn.ToLocalTime().ToString("dd/MM/yyyy")@(s.ModificadoPor != null ? $" · corrigió {s.ModificadoPor} el {s.ModificadoEn?.ToLocalTime():dd/MM/yyyy}" : "")@(anulada ? $" · anuló {s.AnuladaPor} el {s.AnuladaEn?.ToLocalTime():dd/MM/yyyy}: {s.AnuladaMotivo}" : "")</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                @if (s.Texto != null) { <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#texto-ver-@s.Id">Ver texto</button> }
+                <a asp-page="Imprimir" asp-route-id="@s.Id" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1" target="_blank"><partial name="_Icono" model="@("imprimir")" /> Imprimir para firmar</a>
+                @if (s.Documento != null) { <a asp-page-handler="Documento" asp-route-id="@Model.Id" asp-route-sancion="@s.Id" target="_blank" class="btn btn-sm btn-outline-primary">Ver firmada</a> }
+                @if (!anulada)
+                {
+                    <form method="post" asp-page-handler="Documento" asp-route-id="@Model.Id" enctype="multipart/form-data" class="d-inline">
+                        <input type="hidden" name="sancion" value="@s.Id" />
+                        <label class="btn btn-sm @(s.Documento == null ? "btn-primary" : "btn-outline-secondary") mb-0">@(s.Documento == null ? "Subir firmada" : "Reemplazar firmada")<input type="file" name="documento" accept="@Comprobantes.Aceptados" hidden onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()" /></label>
+                    </form>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#editar-@s.Id">Corregir</button>
+                    <form method="post" asp-page-handler="Anular" asp-route-id="@Model.Id" class="d-inline" data-pedir-motivo data-titulo="Anular la sanción"
+                          data-texto="@(s.Dias > 0 ? "Queda en el historial como anulada y sus días se quitan del fichero." : "Queda en el historial como anulada.")">
+                        <input type="hidden" name="sancion" value="@s.Id" />
+                        <input type="hidden" name="Motivo" />
+                        <button class="btn btn-sm btn-outline-danger">Anular</button>
+                    </form>
+                }
+            </div>
+        </div>
+        @if (s.Texto != null)
+        {
+            <div class="collapse" id="texto-ver-@s.Id"><div class="texto-sancion-ver">@s.Texto</div></div>
+        }
+        @if (!anulada)
+        {
+            <div class="collapse" id="editar-@s.Id"><div class="pt-3 mt-3 border-top">@{ await Formulario(s); }</div></div>
+        }
+    </div>
+}
+
+@section Scripts {
+<script>
+    // Dias de sancion: muestra las fechas solo si hay dias y propone el "hasta" (dias corridos).
+    document.querySelectorAll('.form-sancion').forEach(function (form) {
+        var dias = form.querySelector('.dias-sancion'), desde = form.querySelector('.desde-sancion'), hasta = form.querySelector('.hasta-sancion');
+        var texto = form.querySelector('.hasta-texto'), tocado = false;
+        function mostrar() {
+            var hay = Number(dias.value) > 0;
+            form.querySelectorAll('.con-dias').forEach(function (c) { c.hidden = !hay; });
+            desde.required = hay;
+            if (hay && !desde.value) desde.value = form.querySelector('[name=fecha]').value;
+        }
+        function proponer() {
+            if (tocado || !(Number(dias.value) > 0) || !desde.value) return;
+            fetch('?handler=Hasta&desde=' + desde.value + '&dias=' + dias.value).then(function (r) { return r.json(); }).then(function (j) {
+                if (!j) return;
+                hasta.value = j.hasta;
+                texto.textContent = 'Último día: ' + j.texto + '. Se cuentan días corridos (sábados, domingos y feriados incluidos); podés cambiarlo.';
+            });
+        }
+        hasta.addEventListener('input', function () { tocado = !!hasta.value; });
+        dias.addEventListener('input', function () { mostrar(); proponer(); });
+        desde.addEventListener('change', proponer);
+        mostrar();
+    });
+</script>
+}

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Asistencia.Conector/Asistencia.Conector.csproj" />
+    <Project Path="src/Asistencia.Datos/Asistencia.Datos.csproj" />
+    <Project Path="src/Asistencia.Web/Asistencia.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Asistencia.Pruebas/Asistencia.Pruebas.csproj" />
+  </Folder>
+</Solution>

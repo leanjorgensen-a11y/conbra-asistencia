@@ -1,0 +1,116 @@
+@page
+@model Asistencia.Web.Pages.Gestion.TableroModel
+@using Asistencia.Datos.Calculo
+@{
+    ViewData["Title"] = "Tablero de relojes";
+    string Clase(string estado) => estado switch
+    {
+        EstadoRed.Funciona => "ok",
+        EstadoRed.Problema => "atencion",
+        EstadoRed.Caido => "problema",
+        _ => "info",
+    };
+    string Texto(string estado) => estado switch
+    {
+        EstadoRed.Funciona => "Funciona",
+        EstadoRed.Problema => "Responde, no descarga",
+        EstadoRed.Caido => "Caído",
+        EstadoRed.SinMedir => "Sin medir todavía",
+        _ => estado,
+    };
+    string Icono(string estado) => estado switch { EstadoRed.Funciona => "ok", EstadoRed.Caido => "falta", _ => "alerta" };
+}
+<div class="titulo-pagina">Tablero de relojes</div>
+<div class="subtitulo">
+    Si cada reloj está arriba o caído. Asis le hace ping a cada uno cada minuto; se marca caído después de @EstadoRed.CiclosParaCaido minutos seguidos sin respuesta.
+    "Responde, no descarga" es un reloj al que la red llega pero cuya última descarga falló o está atrasada.
+    @if (Model.Medido is DateTime m) { <text>Último ping: @m.ToString("HH:mm:ss").</text> } else { <text>El Conector todavía no hizo el primer ping (tarda un minuto).</text> }
+</div>
+
+<div class="chips">
+    <a class="chip @(Model.Asignacion == null ? "elegido" : "")" asp-route-Asignacion="" asp-route-Ver="@Model.Ver">Todos</a>
+    @foreach (var (id, nombre) in Model.Asignaciones)
+    {
+        <a class="chip @(Model.Asignacion == id ? "elegido" : "")" asp-route-Asignacion="@id" asp-route-Ver="@Model.Ver">@nombre</a>
+    }
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(Model.Caidos > 0 ? "problema" : "ok")" asp-all-route-data="@(new Dictionary<string, string> { ["Asignacion"] = Model.Asignacion?.ToString() ?? "", ["Ver"] = EstadoRed.Caido })">
+            <div class="numero">@Model.Caidos</div>
+            <div class="etiqueta">@(Model.Caidos == 1 ? "reloj caído" : "relojes caídos")</div>
+            <div class="accion">Ver cuáles <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(Model.Problemas > 0 ? "atencion" : "ok")" asp-all-route-data="@(new Dictionary<string, string> { ["Asignacion"] = Model.Asignacion?.ToString() ?? "", ["Ver"] = EstadoRed.Problema })">
+            <div class="numero">@Model.Problemas</div>
+            <div class="etiqueta">responden pero no descargan</div>
+            <div class="accion">Ver cuáles <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato ok" asp-all-route-data="@(new Dictionary<string, string> { ["Asignacion"] = Model.Asignacion?.ToString() ?? "", ["Ver"] = EstadoRed.Funciona })">
+            <div class="numero">@Model.Funcionan</div>
+            <div class="etiqueta">funcionan</div>
+            <div class="accion">Ver cuáles <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato" asp-all-route-data="@(new Dictionary<string, string> { ["Asignacion"] = Model.Asignacion?.ToString() ?? "" })">
+            <div class="numero">@(Model.Caidos + Model.Problemas + Model.Funcionan + Model.SinMedir)</div>
+            <div class="etiqueta">relojes activos@(Model.SinMedir > 0 ? $" ({Model.SinMedir} sin medir)" : "")</div>
+            <div class="accion">Ver todos <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Reloj</th><th>Estado</th><th>Desde</th><th class="num">Ping</th><th>Última descarga</th>
+                <th class="num" title="Desde el @Model.MedidoDesde.ToString("dd/MM HH:mm")">Caídas 7 días</th>
+                <th class="num" title="Desde el @Model.MedidoDesde.ToString("dd/MM HH:mm")">Arriba 7 días</th>
+            </tr>
+        </thead>
+        <tbody>
+        @if (Model.Relojes.Count == 0) { <tr><td colspan="7" class="sin-datos">No hay relojes en este estado.</td></tr> }
+        @foreach (var f in Model.Relojes)
+        {
+            var r = f.Reloj;
+            <tr>
+                <td class="fw-semibold"><a asp-page="/Gestion/Reloj" asp-route-id="@r.Id">@r.Nombre</a> <div class="ayuda small fw-normal">@r.Ip · @r.Tipo · @(f.Asignacion ?? "todas las asignaciones")</div></td>
+                <td><span class="estado @Clase(f.Estado)"><partial name="_Icono" model="@Icono(f.Estado)" /> @Texto(f.Estado)</span></td>
+                <td>
+                    @if (r.RespondeDesde is DateTime d && !EstadoRed.SinPing(r) && f.Estado is EstadoRed.Caido or EstadoRed.Funciona or EstadoRed.Problema)
+                    {
+                        @d.ToString("dd/MM HH:mm") <div class="ayuda small">hace @EstadoRed.Duracion(Model.Ahora - d)</div>
+                    }
+                    else { <span class="ayuda">—</span> }
+                </td>
+                <td class="num">@if (EstadoRed.SinPing(r)) { <span class="ayuda" title="Descarga bien, pero el local no contesta el ping">no contesta</span> } else { @(r.Responde == true && r.PingMs is int ms ? $"{ms} ms" : "—") }</td>
+                <td>
+                    @if (!r.DescargaDirecta) { <span class="ayuda">sin descarga directa</span> }
+                    else if (r.UltimaDescargaEn is DateTime u)
+                    {
+                        @u.ToString("dd/MM HH:mm")
+                        @if (!r.UltimaDescargaOk) { <div class="ayuda small" title="@r.UltimaDescargaResultado">falló</div> }
+                    }
+                    else { <span class="ayuda">descargando…</span> }
+                </td>
+                <td class="num">@f.Caidas7</td>
+                <td class="num">@f.Disponible7.ToString("P1")</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@section Scripts {
+    @* Se actualiza solo cada 30 segundos. *@
+    <script>
+        setTimeout(function () { location.href = location.pathname + location.search; }, 30000);
+    </script>
+}

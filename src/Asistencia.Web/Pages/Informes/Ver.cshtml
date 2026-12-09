@@ -1,0 +1,137 @@
+@page
+@model Asistencia.Web.Pages.Informes.VerModel
+@{ ViewData["Title"] = Model.Definicion.Titulo; var t = Model.Tabla; bool puedeProgramar = (await Autorizacion.AuthorizeAsync(User, Politicas.CorregirFichadas)).Succeeded;
+   bool porPersona = Model.Definicion.Liquidacion; var col = porPersona || Model.Definicion.Movimientos ? "col-md-2" : "col-md-3"; }
+<a asp-page="Index" class="volver no-imprimir" data-volver>&larr; Volver a informes</a>
+<div class="titulo-pagina">@t.Titulo</div>
+<div class="subtitulo">@t.Periodo</div>
+
+<form method="get" class="bloque row g-3 align-items-end no-imprimir">
+    <input type="hidden" name="Informe" value="@Model.Informe" />
+    @if (!Model.Definicion.SinPeriodo)
+    {
+        <div class="col-sm-6 @col"><label class="form-label">Desde</label><input type="date" name="Desde" value="@Model.Desde?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+        <div class="col-sm-6 @col"><label class="form-label">Hasta</label><input type="date" name="Hasta" value="@Model.Hasta?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+    }
+    <div class="col-sm-6 col-md-3">
+        <label class="form-label">Sector</label>
+        <select name="Sector" class="form-select">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in Model.Sectores)
+            {
+                <option value="@s.Id" selected="@(Model.Sector == s.Id)">@s.Descripcion</option>
+            }
+        </select>
+    </div>
+    @if (porPersona)
+    {
+        <div class="col-sm-6 col-md-3"><label class="form-label">Legajo o apellido</label><input name="Buscar" value="@Model.Buscar" class="form-control" placeholder="Opcional" /></div>
+    }
+    @if (Model.Definicion.Movimientos)
+    {
+        <div class="col-sm-6 col-md-3">
+            <label class="form-label">Mostrar</label>
+            <select name="Movimiento" class="form-select">
+                <option value="">Altas y bajas</option>
+                <option value="altas" selected="@(Model.Movimiento == "altas")">Solo altas</option>
+                <option value="bajas" selected="@(Model.Movimiento == "bajas")">Solo bajas</option>
+            </select>
+        </div>
+    }
+    <div class="col-sm-6 @col"><button class="btn btn-primary w-100">Ver</button></div>
+    @if (Model.Definicion.Liquidacion)
+    {
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+        var (d28, h27) = GeneradorInformes.UltimoPeriodoLiquidacion(hoy, Model.InicioPeriodo);
+        var enCurso = GeneradorInformes.InicioPeriodoEnCurso(hoy, Model.InicioPeriodo);
+        <div class="col-12 d-flex flex-wrap gap-2">
+            <a class="chip" asp-route-Informe="@Model.Informe" asp-route-Desde="@d28.ToString("yyyy-MM-dd")" asp-route-Hasta="@h27.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">Último período: del @d28.ToString("dd/MM") al @h27.ToString("dd/MM")</a>
+            <a class="chip" asp-route-Informe="@Model.Informe" asp-route-Desde="@d28.AddMonths(-1).ToString("yyyy-MM-dd")" asp-route-Hasta="@h27.AddMonths(-1).ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">Del @d28.AddMonths(-1).ToString("dd/MM") al @h27.AddMonths(-1).ToString("dd/MM")</a>
+            <a class="chip" asp-route-Informe="@Model.Informe" asp-route-Desde="@enCurso.ToString("yyyy-MM-dd")" asp-route-Hasta="@hoy.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar">En curso: desde el @enCurso.ToString("dd/MM")</a>
+        </div>
+    }
+</form>
+
+<div class="d-flex flex-wrap gap-2 mb-3 no-imprimir">
+    <a class="btn btn-outline-success" asp-page-handler="Excel" asp-route-Informe="@Model.Informe" asp-route-Desde="@Model.Desde?.ToString("yyyy-MM-dd")" asp-route-Hasta="@Model.Hasta?.ToString("yyyy-MM-dd")" asp-route-Sector="@Model.Sector" asp-route-Buscar="@Model.Buscar" asp-route-Movimiento="@Model.Movimiento">Bajar a Excel</a>
+    <button class="btn btn-outline-secondary" onclick="window.print()">Imprimir</button>
+    @if (puedeProgramar)
+    {
+        <a class="btn btn-outline-primary" asp-page="/Configuracion/Envios" asp-route-nuevo="@Model.Informe" asp-route-sector="@Model.Sector">Recibirlo por correo</a>
+    }
+</div>
+
+@if (t.Resumen.Count > 0)
+{
+    <div class="d-flex flex-wrap gap-3 mb-3">
+        @for (int i = 0; i < t.Resumen.Count; i++)
+        {
+            if (t.EnlacesResumen.TryGetValue(i, out var en)) { <a class="chip" href="@Url.Page(en.Pagina, en.Ruta)">@t.Resumen[i] &rarr;</a> }
+            else { <span class="chip">@t.Resumen[i]</span> }
+        }
+    </div>
+}
+
+@if (t.Filas.Count == 0)
+{
+    <div class="bloque p-0">
+        <div class="vacio-estado ok">
+            <div class="vacio-icono"><partial name="_Icono" model="@("ok")" /></div>
+            @{
+                var (tituloVacio, textoVacio) = Model.Informe switch
+                {
+                    "ausencias" => ("Nadie faltó 🎉", "En este período no hay ausencias sin justificar."),
+                    "incompletas" => ("No falta ninguna fichada 👌", "Todos los días del período tienen su entrada y su salida."),
+                    "anomalias" => ("Todo en orden ✨", "No hay datos para corregir en el padrón, las vacaciones ni los relojes."),
+                    "posiblesbajas" => ("Nadie dejó de venir 👍", "Todos los que no fichan tienen una novedad que lo justifica."),
+                    "sinactividad" => ("Todos fichan 👍", "No hay activos que hayan dejado de fichar."),
+                    "contratos" => ("Nada por decidir ✅", "No hay contratos por vencer ni evaluaciones pendientes."),
+                    "correcciones" => ("Sin correcciones", "Nadie agregó ni anuló fichadas en este período."),
+                    "altasbajas" => ("Sin movimientos", "En este período no hubo altas ni bajas."),
+                    "cumpleanos" => ("Sin cumpleaños 🎂", "Nadie cumple años entre esas fechas."),
+                    _ => ("No hay nada para mostrar", Model.Definicion.SinPeriodo ? "Por ahora este informe está vacío." : "En este período no hay casos para este informe."),
+                };
+            }
+            <div class="vacio-titulo">@tituloVacio</div>
+            <div class="vacio-texto">@textoVacio</div>
+        </div>
+    </div>
+}
+else
+{
+    bool resolver = t.Resolver.Any(Model.PuedeResolver);
+    <div class="tabla">
+        <table class="table table-hover">
+            <thead><tr>@for (int i = 0; i < t.Columnas.Length; i++) { <th class="@(t.ColumnasNumericas.Contains(i) ? "num" : "")">@t.Columnas[i]</th> }@if (resolver) { <th></th> }</tr></thead>
+            <tbody>
+            @for (int n = 0; n < t.Filas.Count; n++)
+            {
+                var f = t.Filas[n];
+                <tr>
+                    @for (int i = 0; i < f.Length; i++)
+                    {
+                        <td class="@(t.ColumnasNumericas.Contains(i) ? "num" : "")">
+                            @if (t.Enlaces.TryGetValue((n, i), out var en)) { <a class="enlace-informe" href="@Url.Page(en.Pagina, en.Ruta)">@f[i]</a> } else { @f[i] }
+                        </td>
+                    }
+                    @if (resolver)
+                    {
+                        var r = n < t.Resolver.Count ? t.Resolver[n] : null;
+                        <td class="text-end">
+                            @if (Model.PuedeResolver(r))
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary no-imprimir" data-carga-dia data-empleado="@r!.EmpleadoId" data-nombre="@r.Nombre" data-fecha="@r.Fecha.ToString("yyyy-MM-dd")" data-pestana="@r.Pestana" data-ayuda="@r.Ayuda">Resolver</button>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="ayuda mt-2">@t.Filas.Count filas@(t.Enlaces.Count > 0 ? ". Hacé clic en un número o en un nombre para ver el detalle." : "")@(resolver ? " Con Resolver se carga la novedad o la fichada que falta sin salir del informe." : "")</p>
+    @if (resolver)
+    {
+        <partial name="_CargaDia" model="(Model.Justificaciones, Model.PuedeCorregir, Model.PuedeNovedades)" />
+    }
+}

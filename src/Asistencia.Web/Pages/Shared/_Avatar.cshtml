@@ -1,0 +1,9 @@
+@model Asistencia.Web.Servicios.Avatar
+@if (Model.FotoActualizada != null)
+{
+    <img class="avatar @Model.Clase" src="@Model.Url" alt="" />
+}
+else
+{
+    <span class="avatar @Model.Clase" aria-hidden="true">@Model.Iniciales</span>
+}

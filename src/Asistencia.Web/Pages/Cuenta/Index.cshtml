@@ -1,0 +1,98 @@
+@page
+@model Asistencia.Web.Pages.Cuenta.IndexModel
+@{ ViewData["Title"] = "Mi cuenta"; var u = Model.Usuario; }
+<div class="titulo-pagina">Mi cuenta</div>
+<div class="subtitulo">Tus datos, tu foto y tu clave.</div>
+<div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+<div class="row g-3" style="max-width: 1100px">
+    <div class="col-lg-4">
+        <div class="bloque text-center">
+            <partial name="_Avatar" model="@(new Avatar(u.Id, u.FotoActualizada, u.NombreCompleto, "grande mb-3"))" />
+            <div class="fw-semibold">@u.NombreCompleto</div>
+            <div class="ayuda mb-3">@u.UserName · @Model.Perfil</div>
+            <form method="post" asp-page-handler="Foto" enctype="multipart/form-data" class="mb-2">
+                <label for="foto" class="form-label small">@(u.FotoActualizada == null ? "Subir una foto" : "Cambiar la foto")</label>
+                <input id="foto" name="foto" type="file" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm mb-2" required />
+                <div class="form-text mb-2">PNG, JPG o WEBP, hasta 2 MB. Mejor cuadrada.</div>
+                <button class="btn btn-sm btn-primary">Guardar foto</button>
+            </form>
+            @if (u.FotoActualizada != null)
+            {
+                <form method="post" asp-page-handler="QuitarFoto">
+                    <button class="btn btn-sm btn-link text-danger">Quitar la foto</button>
+                </form>
+            }
+        </div>
+        <dl class="bloque mb-0 small">
+            <dt>Perfil</dt><dd>@Model.Perfil</dd>
+            <dt>Sectores que ves</dt><dd>@Model.Secciones</dd>
+            <dt>Último ingreso</dt><dd>@(u.UltimoIngreso?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "—")</dd>
+            <dt>Último cambio de clave</dt><dd class="mb-0">@(u.ClaveCambiadaEn?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "—")</dd>
+        </dl>
+        <div class="ayuda mt-2">El perfil y los sectores los cambia un Administrador.</div>
+    </div>
+    <div class="col-lg-8">
+        <form method="post" asp-page-handler="Datos" class="bloque row g-3">
+            <h2 class="h6 col-12 mb-0">Mis datos</h2>
+            <div class="col-md-6">
+                <label asp-for="NombreCompleto" class="form-label">Nombre y apellido</label>
+                <input asp-for="NombreCompleto" class="form-control" />
+                <span asp-validation-for="NombreCompleto" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="usuarioFijo">Usuario</label>
+                <input id="usuarioFijo" class="form-control" value="@u.UserName" disabled />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Correo" class="form-label">Correo</label>
+                <input asp-for="Correo" type="email" class="form-control" autocomplete="email" />
+                <span asp-validation-for="Correo" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="Telefono" class="form-label">Teléfono</label>
+                <input asp-for="Telefono" type="tel" class="form-control" autocomplete="tel" />
+            </div>
+            <div class="col-12"><button class="btn btn-primary">Guardar datos</button></div>
+        </form>
+
+        <form method="post" asp-page-handler="Clave" class="bloque row g-3">
+            <h2 class="h6 col-12 mb-0">Cambiar la clave</h2>
+            <div class="col-md-4">
+                <label asp-for="ClaveActual" class="form-label">Clave actual</label>
+                <input asp-for="ClaveActual" class="form-control" autocomplete="current-password" />
+                <span asp-validation-for="ClaveActual" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="ClaveNueva" class="form-label">Clave nueva</label>
+                <input asp-for="ClaveNueva" class="form-control" autocomplete="new-password" />
+                <span asp-validation-for="ClaveNueva" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="ClaveRepetida" class="form-label">Repetir la clave nueva</label>
+                <input asp-for="ClaveRepetida" class="form-control" autocomplete="new-password" />
+                <span asp-validation-for="ClaveRepetida" class="text-danger small"></span>
+            </div>
+            <div class="col-12 form-text mt-1">Mínimo 8 caracteres, con al menos un número. Al cambiarla se cierran las sesiones abiertas en otros equipos.</div>
+            <div class="col-12"><button class="btn btn-primary">Cambiar la clave</button></div>
+        </form>
+
+        <form method="post" asp-page-handler="Tamano" class="bloque">
+            <h2 class="h6 mb-1">Tamaño de la pantalla</h2>
+            <div class="ayuda mb-2">Compacto (el de fábrica) muestra todo al 75 % (letras, botones y tablas) para que entre más información; Normal lo agranda al 100 %. Queda guardado en tu usuario, en cualquier computadora. En el celular se ve siempre en tamaño normal.
+                También se cambia con el botón <strong>A−</strong> / <strong>A+</strong> de abajo del menú.</div>
+            <div class="d-flex flex-wrap gap-3 align-items-center">
+                <div class="form-check"><input class="form-check-input" type="radio" name="tamano" value="@TamanoPantalla.Normal" id="tamNormal" @(!TamanoPantalla.EsCompacto(Model.Usuario.Tamano) ? "checked" : "") /><label class="form-check-label" for="tamNormal">Normal</label></div>
+                <div class="form-check"><input class="form-check-input" type="radio" name="tamano" value="@TamanoPantalla.Compacto" id="tamCompacto" @(TamanoPantalla.EsCompacto(Model.Usuario.Tamano) ? "checked" : "") /><label class="form-check-label" for="tamCompacto">Compacto (75 %)</label></div>
+                <button class="btn btn-outline-primary btn-sm">Guardar</button>
+            </div>
+        </form>
+
+        <form method="post" asp-page-handler="CerrarSesiones" class="bloque d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h6 mb-1">Sesiones en otros equipos</h2>
+                <div class="ayuda">Si entraste desde otra PC o un celular y no cerraste la sesión, cerrala desde acá. Esta queda abierta.</div>
+            </div>
+            <button class="btn btn-outline-secondary">Cerrar las otras sesiones</button>
+        </form>
+    </div>
+</div>

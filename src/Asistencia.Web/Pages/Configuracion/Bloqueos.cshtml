@@ -1,0 +1,135 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.BloqueosModel
+@using Asistencia.Datos.Calculo
+@{
+    ViewData["Title"] = "Bloqueo por baja";
+    bool esAdmin = User.IsInRole(Perfiles.Administrador);
+    var reciente = DateTime.Now.AddDays(-30);
+}
+<a asp-page="Relojes" class="volver" data-volver>&larr; Volver a relojes</a>
+<div class="titulo-pagina">Bloqueo por baja</div>
+<div class="subtitulo">Los relojes tienen solo lo que dice Asis. A quien se da de baja y a los números que no son de nadie en Asis se les inhabilitan la cara, la huella y la tarjeta en todos los relojes; a los @PlanBloqueos.DiasHastaBorrar días se los borra del reloj. Si se reactiva a alguien antes, vuelve a fichar sin enrolarse de nuevo. Nunca se tocan el 1, el 6666 ni los administradores de cada reloj.</div>
+
+<div class="bloque d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+        @if (Model.Activado) { <span class="estado ok"><partial name="_Icono" model="@("ok")" /> Activado</span> <span class="ayuda ms-1">El Conector revisa cada 10 minutos.</span> }
+        else { <span class="estado info">Desactivado</span> <span class="ayuda ms-1">No se bloquea a nadie. Revisá la lista de abajo antes de activarlo.</span> }
+    </div>
+    @if (esAdmin)
+    {
+        <div class="d-flex gap-2">
+            <form method="post" asp-page-handler="Leer">
+                <button class="btn btn-outline-primary btn-sm">Volver a leer los relojes</button>
+            </form>
+            <form method="post" asp-page-handler="Activar" asp-route-activar="@(!Model.Activado)"
+                  onsubmit="return confirm('@(Model.Activado ? "¿Desactivar el bloqueo? Quienes ya están bloqueados siguen bloqueados." : $"¿Activar el bloqueo? Se va a bloquear a las {Model.Pendientes.Count} personas de la lista.")')">
+                <button class="btn @(Model.Activado ? "btn-outline-danger" : "btn-primary") btn-sm">@(Model.Activado ? "Desactivar" : "Activar el bloqueo")</button>
+            </form>
+        </div>
+    }
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Lista de enrolados</th><th class="num">Personas</th><th>Números que no están en Asis</th><th>Último bloqueo</th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Relojes)
+        {
+            <tr>
+                <td class="fw-semibold">@r.Reloj.Nombre</td>
+                <td>@(r.Reloj.UsuariosLeidosEn?.ToString("dd/MM HH:mm") ?? "todavía no se leyó") <div class="ayuda small">@r.Reloj.UsuariosResultado</div></td>
+                <td class="num">@r.Enrolados</td>
+                <td>@(r.AjenosAsis.Count == 0 ? "—" : string.Join(", ", r.AjenosAsis))</td>
+                <td>@(r.Reloj.BloqueosEn?.ToString("dd/MM HH:mm") ?? "—") <div class="ayuda small">@r.Reloj.BloqueosResultado</div></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+@{
+    async Task Lista(string titulo, string ayuda, List<(BloqueosModel.Persona Persona, List<BloqueosModel.Credencial> Relojes)> filas, string vacio, bool mostrarDesde)
+    {
+        <h2 class="h5 mt-4">@titulo <span class="ayuda fw-normal">(@filas.Count)</span></h2>
+        <div class="ayuda mb-2">@ayuda</div>
+        <div class="tabla">
+            <table class="table">
+                <thead><tr><th>Persona</th><th class="num">N.º reloj</th><th>Baja</th><th>Última fichada</th><th>Relojes</th></tr></thead>
+                <tbody>
+                @if (filas.Count == 0) { <tr><td colspan="5" class="sin-datos">@vacio</td></tr> }
+                @foreach (var (p, relojes) in filas)
+                {
+                    <tr>
+                        <td><a asp-page="/Empleado" asp-route-id="@p.EmpleadoId" class="fw-semibold">@p.Nombre</a> <div class="ayuda small">Legajo @(p.Legajo ?? "-")</div></td>
+                        <td class="num">@p.Numero</td>
+                        <td>@(p.FechaBaja?.ToString("dd/MM/yyyy") ?? "sin fecha") @if (p.MotivoBaja != null) { <div class="ayuda small">@p.MotivoBaja</div> }</td>
+                        <td>
+                            @if (p.UltimaFichada is DateTime u)
+                            {
+                                if (u >= reciente) { <span class="estado atencion" title="Fichó hace poco: confirmá que la baja es correcta">@u.ToString("dd/MM/yyyy HH:mm")</span> }
+                                else { @u.ToString("dd/MM/yyyy") }
+                            }
+                            else { <span class="ayuda">nunca</span> }
+                        </td>
+                        <td>
+                            @foreach (var c in relojes)
+                            {
+                                <div>@c.Reloj <span class="ayuda small">· @(mostrarDesde ? $"desde el {c.BloqueadoEn:dd/MM/yyyy}" + (c.SeBorra is DateOnly sb ? $", se borra el {sb:dd/MM/yyyy}" : "") : c.Respaldos)</span></div>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+@{ await Lista("Dadas de baja que todavía pueden fichar", Model.Activado ? "Se bloquean en los próximos minutos." : "Se van a bloquear cuando se active. Arriba están las que ficharon más recientemente; las marcadas en amarillo ficharon en los últimos 30 días: confirmá que la baja es correcta.", Model.Pendientes, "No hay nadie dado de baja enrolado en los relojes.", false); }
+<h2 class="h5 mt-4">Números que no son de nadie en Asis <span class="ayuda fw-normal">(@Model.Desconocidos.Count)</span></h2>
+<div class="ayuda mb-2">Enrolados en un reloj sin una persona en Asis con ese número. Se inhabilitan enseguida y a los @PlanBloqueos.DiasHastaBorrar días se borran.
+    Si es alguien que trabaja, dalo de alta en Asis con ese número (o reenrolalo con el suyo) y vuelve a fichar solo.</div>
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th class="num">N.º reloj</th><th>Reloj</th><th>Credenciales</th><th>Última fichada</th><th>Estado</th></tr></thead>
+        <tbody>
+        @if (Model.Desconocidos.Count == 0) { <tr><td colspan="5" class="sin-datos">Ningún reloj tiene números desconocidos.</td></tr> }
+        @foreach (var d in Model.Desconocidos)
+        {
+            <tr>
+                <td class="num fw-semibold">@d.Numero</td>
+                <td>@d.Reloj</td>
+                <td>@d.Respaldos</td>
+                <td>@if (d.UltimaFichada is DateTime u) { if (u >= reciente) { <span class="estado atencion" title="Ficha hace poco: averiguá quién es">@u.ToString("dd/MM/yyyy HH:mm")</span> } else { @u.ToString("dd/MM/yyyy") } } else { <span class="ayuda">nunca</span> }</td>
+                <td>@if (d.BloqueadoEn is DateTime b) { <text>Inhabilitado desde el @b.ToString("dd/MM/yyyy")</text> <div class="ayuda small">se borra el @d.SeBorra?.ToString("dd/MM/yyyy")</div> }
+                    else { <span class="ayuda">se inhabilita en los próximos minutos</span> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (Model.Sancionadas.Count > 0)
+{
+    <h2 class="h5 mt-4">Suspendidas o bloqueadas desde su ficha <span class="ayuda fw-normal">(@Model.Sancionadas.Count)</span></h2>
+    <div class="ayuda mb-2">Personas activas que no pueden fichar hoy. Se habilitan solas al terminar la suspensión o el bloqueo.</div>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Persona</th><th class="num">N.º reloj</th><th>Motivo</th><th>Relojes</th></tr></thead>
+            <tbody>
+            @foreach (var (p, relojes) in Model.Sancionadas)
+            {
+                <tr>
+                    <td><a asp-page="/Empleado" asp-route-id="@p.EmpleadoId" class="fw-semibold">@p.Nombre</a> <div class="ayuda small">Legajo @(p.Legajo ?? "-")</div></td>
+                    <td class="num">@p.Numero</td>
+                    <td>@Model.Motivos[p.Numero]</td>
+                    <td>@foreach (var c in relojes) { <div>@c.Reloj <span class="ayuda small">· @(c.BloqueadoEn is DateTime d ? $"bloqueada desde el {d:dd/MM HH:mm}" : "por bloquear")</span></div> }</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@if (Model.AHabilitar.Count > 0)
+{
+    await Lista("Por habilitar", "Estaban bloqueadas y ya pueden fichar (se reactivaron o terminó su suspensión o bloqueo). El Conector les habilita las credenciales en los próximos minutos.", Model.AHabilitar, "", true);
+}
+@{ await Lista("Bloqueadas", "Dadas de baja con las credenciales inhabilitadas. El reloj las sigue teniendo: si se las reactiva, vuelven a fichar sin enrolarse de nuevo.", Model.Bloqueadas, "Todavía no se bloqueó a nadie.", true); }

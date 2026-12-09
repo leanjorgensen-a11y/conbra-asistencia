@@ -1,0 +1,18 @@
+@model (Asistencia.Datos.Calculo.Marca Marca, string Texto, bool PuedeCorregir, int EmpleadoId, string Detalle, string? OtroReloj)
+@* Una hora fichada. Detalle (al pasar el mouse): hora exacta, reloj y metodo. OtroReloj: fichó fuera de su reloj habitual. *@
+@{ var agregada = Model.Marca.Origen == OrigenFichada.Ajuste; }
+<span class="hora @(agregada ? "agregada" : "")" title="@Model.Detalle">
+    @Model.Texto
+    @if (Model.OtroReloj != null) { <span class="hora-reloj">@Model.OtroReloj</span> }
+    @if (Model.PuedeCorregir)
+    {
+        <form method="post" asp-page="/Empleado" asp-page-handler="AnularFichada" asp-route-id="@Model.EmpleadoId" asp-route-mes="@Context.Request.Query["mes"]" class="d-inline"
+              data-pedir-motivo data-titulo="Anular la fichada de las @Model.Texto"
+              data-texto="La fichada deja de contarse. La original queda guardada y se puede recuperar desde el 'Historial de correcciones', al final de la página.">
+            <input type="hidden" name="origen" value="@Model.Marca.Origen" />
+            <input type="hidden" name="origenId" value="@Model.Marca.OrigenId" />
+            <input type="hidden" name="Motivo" />
+            <button class="quitar" title="Anular esta fichada" aria-label="Anular la fichada de las @Model.Texto">&times;</button>
+        </form>
+    }
+</span>

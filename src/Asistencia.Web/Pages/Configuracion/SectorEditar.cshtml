@@ -1,0 +1,63 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.SectorEditarModel
+@{ ViewData["Title"] = "Editar sector"; var s = Model.Sector; }
+<a asp-page="Sectores" class="volver" data-volver>&larr; Volver a sectores</a>
+<div class="titulo-pagina">Editar sector</div>
+<div class="subtitulo">Código: <code>@s.Codigo</code></div>
+<form method="post" asp-route-id="@s.Id" class="bloque" style="max-width: 640px">
+    <div asp-validation-summary="All" class="text-danger mb-2"></div>
+    <div class="mb-3"><label asp-for="Descripcion" class="form-label">Nombre del sector</label><input asp-for="Descripcion" class="form-control" /></div>
+    <div class="mb-3">
+        <label asp-for="OtrosNombres" class="form-label">Otros nombres <span class="ayuda fw-normal">(opcional, separados por coma)</span></label>
+        <input asp-for="OtrosNombres" class="form-control" placeholder="Por ejemplo: Acoyte, Sucursal Acoyte" />
+        <div class="form-text">Cómo puede aparecer escrito en las planillas que se importan (contratos). No importan mayúsculas, tildes ni signos.</div>
+    </div>
+    <div class="mb-3">
+        <label asp-for="AsignacionId" class="form-label">Pertenece a</label>
+        <select asp-for="AsignacionId" class="form-select" asp-items="@(new SelectList(Model.Asignaciones, "Id", "Nombre"))"><option value="">Todas las asignaciones</option></select>
+        <div class="form-text">Con el filtro de arriba del menú, el sector aparece solo en su asignación. Puede haber sectores con el mismo nombre en Central y en Sucursales.</div>
+    </div>
+    <div class="form-check mb-3">
+        <input asp-for="EsBaja" class="form-check-input" />
+        <label asp-for="EsBaja" class="form-check-label">Es el sector del personal dado de baja</label>
+        <div class="form-text">Las personas de un sector así no cuentan como activas ni aparecen como ausentes.</div>
+    </div>
+    <div class="form-check mb-3">
+        <input asp-for="SinAvisoTurnoLargo" class="form-check-input" />
+        <label asp-for="SinAvisoTurnoLargo" class="form-check-label">No avisar turnos muy largos</label>
+        <div class="form-text">Para sectores donde es normal (choferes que salen de viaje): sus días largos quedan como completos en vez de "Turno muy largo: revisar".</div>
+    </div>
+    <button class="btn btn-primary">Guardar</button>
+    <a asp-page="Sectores" class="btn btn-link">Cancelar</a>
+</form>
+
+<form method="post" asp-page-handler="Ficha" asp-route-id="@s.Id" class="bloque" style="max-width: 640px"
+      onsubmit="return !this.desde.value || confirm('¿Habilitar la fichada en Asis desde esa fecha? @Model.Gente.ConLegajo personas dejan de ser No ficha y toman el horario elegido.')">
+    <h2 class="h6">Ficha en Asis</h2>
+    @if (s.FichaDesde != null)
+    {
+        <div class="alert alert-success py-2">Ficha en Asis desde el <strong>@s.FichaDesde.Value.ToString("dd/MM/yyyy")</strong>. Las altas nuevas entran fichando con el horario de abajo.</div>
+    }
+    else
+    {
+        <p class="ayuda">Mientras la sucursal no ficha en Asis, su gente está como <em>No ficha</em>. Al habilitarla, todos los activos con legajo pasan a fichar (su número de reloj es el legajo, el mismo usuario que en CrossChex) y toman este horario desde la fecha elegida.</p>
+    }
+    <p class="small mb-3">Activos: <strong>@Model.Gente.Activos</strong> · No ficha: <strong>@Model.Gente.NoFichan</strong>@(Model.Gente.NoFichan > Model.Gente.ConLegajo ? $" ({Model.Gente.NoFichan - Model.Gente.ConLegajo} sin legajo: se completan con el padrón de legajos)" : "")</p>
+    <div class="mb-3">
+        <label class="form-label" for="horarioId">Horario de la sucursal</label>
+        <select id="horarioId" name="horarioId" class="form-select">
+            <option value="">Sin horario</option>
+            @foreach (var h in Model.Horarios) { <option value="@h.Id" selected="@(s.HorarioId == h.Id)">@h.Descripcion</option> }
+        </select>
+        <div class="form-text">Es el de 8 horas; a quien es de media jornada se le cambia desde su ficha.</div>
+    </div>
+    <div class="form-check mb-3">
+        <input type="checkbox" class="form-check-input" id="sabadoIngles" name="sabadoIngles" value="true" checked="@(s.FichaDesde == null || s.SabadoIngles)" />
+        <label class="form-check-label" for="sabadoIngles">Sábado inglés (lo de la tarde del sábado y el domingo al 100)</label>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="desde">Ficha en Asis desde <span class="ayuda fw-normal">(vacío = solo guardar el horario)</span></label>
+        <input type="date" id="desde" name="desde" class="form-control" value="@s.FichaDesde?.ToString("yyyy-MM-dd")" />
+    </div>
+    <button class="btn btn-primary">Guardar</button>
+</form>

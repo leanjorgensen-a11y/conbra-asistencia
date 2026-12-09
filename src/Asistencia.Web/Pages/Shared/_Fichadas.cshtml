@@ -1,0 +1,54 @@
+@model (FilaDia Fila, bool PuedeCorregir)
+@using Asistencia.Datos.Calculo
+@inject Asistencia.Web.Servicios.EstadoDia estado
+@*
+  Fichadas de un dia en lenguaje simple: "07:58 → 12:01   12:59 → 17:03".
+  Si falta la salida se muestra "falta salida". Con permiso, cada hora tiene una "x" para anularla.
+  Al pasar el mouse: hora exacta, reloj y metodo. Si fichó en un reloj que no es el habitual (el que mas usó en las
+  ultimas 3 semanas), se ve su nombre al lado.
+*@
+@{
+    var dia = Model.Fila.Dia;
+    var fecha = Model.Fila.Fecha.ToDateTime(TimeOnly.MinValue);
+    string Hora(Marca m) => m.FechaHora.Date == fecha ? m.FechaHora.ToString("HH:mm") : m.FechaHora.ToString("HH:mm") + " (" + m.FechaHora.ToString("dd/MM") + ")";
+    string? Reloj(Marca m) => m.RelojId is int r ? estado.NombresRelojes.GetValueOrDefault(r) : null;
+    string Detalle(Marca m)
+    {
+        if (m.Origen == Asistencia.Datos.Entidades.OrigenFichada.Ajuste) return "Agregada a mano";
+        // Las del historial de Cronos se guardaron al minuto: sin segundos.
+        var hora = m.FechaHora.ToString(m.FechaHora.Second == 0 && m.Origen == Asistencia.Datos.Entidades.OrigenFichada.Cronos ? "HH:mm" : "HH:mm:ss");
+        return string.Join(" · ", new[] { hora, Reloj(m) ?? "reloj sin identificar", m.Metodo }.Where(x => x != null));
+    }
+    string? Otro(Marca m) => m.RelojId is int r && Model.Fila.RelojHabitual is int h && r != h ? Reloj(m) : null;
+    async Task<Microsoft.AspNetCore.Html.IHtmlContent> Dibujar(Marca m) =>
+        await Html.PartialAsync("_Hora", (m, Hora(m), Model.PuedeCorregir, Model.Fila.Empleado.Id, Detalle(m), Otro(m)));
+}
+@if (dia != null)
+{
+    foreach (var t in dia.Tramos)
+    {
+        <span class="par">
+            @if (t.Entrada != null)
+            {
+                @await Dibujar(t.Entrada)
+            }
+            else
+            {
+                <span class="hora falta">falta entrada</span>
+            }
+            <span aria-hidden="true">→</span>
+            @if (t.Salida != null)
+            {
+                @await Dibujar(t.Salida)
+            }
+            else if (Model.Fila.Estado != TipoEstado.Trabajando)
+            {
+                <span class="hora falta">falta salida</span>
+            }
+            else
+            {
+                <span class="ayuda">en curso</span>
+            }
+        </span>
+    }
+}

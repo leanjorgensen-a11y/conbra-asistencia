@@ -1,0 +1,334 @@
+@page
+@using Asistencia.Datos.Entidades
+@model Asistencia.Web.Pages.Configuracion.HorarioEditarModel
+@{
+    var h = Model.Horario;
+    ViewData["Title"] = h == null ? "Nuevo horario" : "Editar horario";
+    bool flexible = Model.Tipo == TipoHorario.Flexible, partido = Model.Tipo == TipoHorario.Partido, corrido = Model.Tipo == TipoHorario.Corrido;
+
+    async Task Concepto(string nombre, int? valor, string vacio)
+    {
+        <select name="@nombre" class="form-select">
+            <option value="">@vacio</option>
+            @foreach (var c in Model.Conceptos)
+            {
+                <option value="@c.Id" selected="@(c.Id == valor)">@c.Etiqueta</option>
+            }
+        </select>
+    }
+    async Task Hora(string nombre, string? valor, string etiqueta, string? ayuda = null)
+    {
+        <label class="form-label">@etiqueta</label>
+        <input name="@nombre" value="@valor" class="form-control campo-hora" inputmode="numeric" placeholder="hh:mm" maxlength="5" autocomplete="off" />
+        if (ayuda != null) { <div class="form-text">@ayuda</div> }
+    }
+}
+<a asp-page="Horarios" class="volver" data-volver>&larr; Volver a horarios</a>
+<div class="titulo-pagina">@ViewData["Title"]</div>
+<div class="subtitulo">
+    @if (h == null) { <text>Armá el horario día por día. Las horas se escriben como en un reloj: 07:30, 22:00.</text> }
+    else { <text>@h.Descripcion · <a asp-page="Personas" asp-route-horario="@h.Id">@Model.Personas @(Model.Personas == 1 ? "persona lo tiene" : "personas lo tienen")</a></text> }
+</div>
+
+
+<form method="post" asp-route-id="@Model.Id" id="formHorario" novalidate>
+    @* Enter en cualquier campo guarda (el navegador usa el primer botón del formulario). *@
+    <button name="accion" value="guardar" class="boton-oculto" tabindex="-1" aria-hidden="true">Guardar</button>
+    <div asp-validation-summary="All" class="alert alert-danger mb-3" role="alert"></div>
+
+    <div class="bloque">
+        <h2 class="h5 mb-3">Datos del horario</h2>
+        <div class="row g-3">
+            <div class="col-sm-4 col-lg-3">
+                <label class="form-label" for="Codigo">Código</label>
+                <input asp-for="Codigo" class="form-control" maxlength="20" placeholder="Ej.: ADM" />
+            </div>
+            <div class="col-sm-8 col-lg-6">
+                <label class="form-label" for="Descripcion">Nombre</label>
+                <input asp-for="Descripcion" class="form-control" maxlength="60" placeholder="Ej.: Lunes a viernes de 7 a 15" />
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="AsignacionId">Pertenece a</label>
+                <select asp-for="AsignacionId" class="form-select" asp-items="@(new SelectList(Model.Asignaciones, "Id", "Nombre"))"><option value="">Todas</option></select>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-lg-7">
+                <div class="form-label">¿Cómo se trabaja?</div>
+                @foreach (var (valor, titulo, texto) in new[] {
+                    (TipoHorario.Corrido, "Horario corrido", "Una entrada y una salida, con un descanso opcional (por ejemplo, 08:00 a 17:00 con 1 hora para almorzar)."),
+                    (TipoHorario.Partido, "Horario partido", "Dos tramos con un corte fijo en el medio (por ejemplo, 08:00 a 12:00 y 15:00 a 19:00)."),
+                    (TipoHorario.Flexible, "Flexible", "Sin hora fija: se cuentan las horas trabajadas (por ejemplo, las primeras 8 son normales y después, extras al 50 %).") })
+                {
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="radio" name="Tipo" id="tipo-@valor" value="@valor" checked="@(Model.Tipo == valor)" />
+                        <label class="form-check-label" for="tipo-@valor"><strong>@titulo.</strong> <span class="ayuda">@texto</span></label>
+                    </div>
+                }
+            </div>
+            <div class="col-lg-5">
+                <div class="form-label">¿Cómo se repite?</div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="Rotativo" id="rep-semana" value="false" checked="@(!Model.Rotativo)" />
+                    <label class="form-check-label" for="rep-semana"><strong>Igual todas las semanas.</strong> <span class="ayuda">Cada jornada dice qué días de la semana se aplica.</span></label>
+                </div>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="Rotativo" id="rep-ciclo" value="true" checked="@Model.Rotativo" />
+                    <label class="form-check-label" for="rep-ciclo"><strong>Rotativo.</strong> <span class="ayuda">Cada jornada dura una cantidad de días seguidos y al terminar vuelve a empezar (por ejemplo, 6 días de trabajo y 2 de franco).</span></label>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1" data-tipo="CORRIDO PARTIDO" hidden="@flexible">
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="ToleranciaEntrada1">Tolerancia de llegada</label>
+                <div class="input-group"><input asp-for="ToleranciaEntrada1" type="number" min="0" max="240" class="form-control" /><span class="input-group-text">min</span></div>
+                <div class="form-text">Después, es llegada tarde.</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="ToleranciaSalida1">Tolerancia de salida</label>
+                <div class="input-group"><input asp-for="ToleranciaSalida1" type="number" min="0" max="240" class="form-control" /><span class="input-group-text">min</span></div>
+                <div class="form-text">Antes, es salida anticipada.</div>
+            </div>
+            <div class="col-6 col-md-3" data-tipo="PARTIDO" hidden="@(!partido)">
+                <label class="form-label" for="ToleranciaEntrada2">Tolerancia a la vuelta</label>
+                <div class="input-group"><input asp-for="ToleranciaEntrada2" type="number" min="0" max="240" class="form-control" /><span class="input-group-text">min</span></div>
+            </div>
+            <div class="col-6 col-md-3" data-tipo="PARTIDO" hidden="@(!partido)">
+                <label class="form-label" for="ToleranciaSalida2">Tolerancia de salida final</label>
+                <div class="input-group"><input asp-for="ToleranciaSalida2" type="number" min="0" max="240" class="form-control" /><span class="input-group-text">min</span></div>
+            </div>
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-6">
+                <label class="form-label" for="Nocturnas">Horas nocturnas (plus)</label>
+                <select asp-for="Nocturnas" class="form-select" onchange="document.querySelectorAll('.noct-propias').forEach(x => x.hidden = this.value !== '@ModoNocturnas.Propias')">
+                    <option value="@ModoNocturnas.General">Se cuentan de @Model.NocturnasGeneral (la franja general)</option>
+                    <option value="@ModoNocturnas.Propias">Se cuentan en otra franja</option>
+                    <option value="@ModoNocturnas.No">No se cuentan</option>
+                </select>
+                <div class="form-text">Lo trabajado en la franja se informa aparte, además de las normales y extras. La franja general se cambia en Configuración general.</div>
+            </div>
+            <div class="col-6 col-md-3 noct-propias" hidden="@(Model.Nocturnas != ModoNocturnas.Propias)">
+                <label class="form-label" for="NocturnasDesde">Nocturnas desde</label>
+                <input asp-for="NocturnasDesde" type="time" class="form-control" />
+            </div>
+            <div class="col-6 col-md-3 noct-propias" hidden="@(Model.Nocturnas != ModoNocturnas.Propias)">
+                <label class="form-label" for="NocturnasHasta">hasta</label>
+                <input asp-for="NocturnasHasta" type="time" class="form-control" />
+                <div class="form-text">Puede pasar la medianoche (22:00 a 06:00).</div>
+            </div>
+            <div class="col-md-6" data-tipo="FLEXIBLE" hidden="@(!flexible)">
+                <label class="form-label">Salidas durante el día (almuerzo, trámites)</label>
+                <div class="form-check">
+                    <input asp-for="SalidasSinDescontar" class="form-check-input" />
+                    <label asp-for="SalidasSinDescontar" class="form-check-label">No se descuentan: cuenta de la primera a la última fichada, como Cronos</label>
+                </div>
+                <div class="form-text">Sin marcar, el tiempo afuera no se cuenta como trabajado.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Horario cortado</label>
+                <div class="form-check">
+                    <input asp-for="SalidasLibres" class="form-check-input" />
+                    <label asp-for="SalidasLibres" class="form-check-label">Aceptar las salidas intermedias sin justificar</label>
+                </div>
+                <div class="form-text">Para los que cortan al mediodía (los locales: 9 a 13 y 17 a 21). No marca "Salida sin justificar"; el tiempo afuera igual no se cuenta como trabajado.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="ModoSabado">Sábado desde las 13 (a quien tiene sábado inglés)</label>
+                <select asp-for="ModoSabado" class="form-select">
+                    <option value="">Como la configuración general</option>
+                    @foreach (var (k, v) in Asistencia.Datos.Entidades.ModoSabado.Nombres) { <option value="@k">@v</option> }
+                </select>
+                <div class="form-text">Sucursales: 9:30 a 17:30 = 3:30 normales a la mañana; 0:15 de la tarde completan las 4 horas y quedan 4,25 al 100.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="Observaciones">Observaciones</label>
+                <textarea asp-for="Observaciones" rows="3" class="form-control" placeholder="Por ejemplo, el horario de atención del local y desde cuándo rige"></textarea>
+            </div>
+        </div>
+
+        <details class="mt-3">
+            <summary class="fw-semibold">Opciones avanzadas</summary>
+            <div class="row g-3 mt-1">
+                <div class="col-md-6">
+                    <label class="form-label" for="Calculo">Redondeo de extras con varios tramos en el día</label>
+                    <select asp-for="Calculo" class="form-select">
+                        <option value="P">Redondear cada tramo y después sumar</option>
+                        <option value="T">Sumar los tramos y después redondear</option>
+                    </select>
+                    <div class="form-text">Ejemplo con redondeo a 30 min: 0:54 + 2:22 da 3:30 redondeando cada tramo, o 3:00 sumando primero.</div>
+                </div>
+                <div class="col-md-6" data-tipo="CORRIDO" hidden="@(!corrido)">
+                    <label class="form-label" for="PausaDescuento">El descanso</label>
+                    <select asp-for="PausaDescuento" class="form-select">
+                        <option value="@DescuentoPausa.No">Se paga (no se descuenta)</option>
+                        <option value="@DescuentoPausa.Teorica">Se descuenta siempre el tiempo de descanso</option>
+                        <option value="@DescuentoPausa.Real">Se descuenta lo que la persona se tomó</option>
+                    </select>
+                    <div class="form-check mt-2">
+                        <input asp-for="PausaPagaExtra" class="form-check-input" />
+                        <label asp-for="PausaPagaExtra" class="form-check-label">Si se toma menos descanso, la diferencia se paga como extra</label>
+                    </div>
+                </div>
+            </div>
+        </details>
+    </div>
+
+    <h2 class="h5 mt-4 mb-2">Jornadas</h2>
+    <p class="ayuda" data-rep="semana" hidden="@Model.Rotativo">Una jornada por cada grupo de días con el mismo horario. Los días que no estén en ninguna jornada son franco.</p>
+    <p class="ayuda" data-rep="ciclo" hidden="@(!Model.Rotativo)">Las jornadas se suceden en orden y el ciclo vuelve a empezar. Para un franco, dejá la entrada y la salida vacías. Cada persona arranca el ciclo el día en que se le asigna el horario.</p>
+
+    @for (int i = 0; i < Model.Jornadas.Count; i++)
+    {
+        var j = Model.Jornadas[i];
+        var p = $"Jornadas[{i}]";
+        <div class="bloque jornada">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h3 class="h6 mb-0">Jornada @(i + 1)</h3>
+                @if (Model.Jornadas.Count > 1)
+                {
+                    <button name="accion" value="quitar-@i" class="btn btn-link btn-sm text-danger p-0" formnovalidate>Quitar esta jornada</button>
+                }
+            </div>
+            <input type="hidden" name="@(p).EntradaMinima" value="@j.EntradaMinima" />
+
+            <div class="mb-3" data-rep="semana" hidden="@Model.Rotativo">
+                <div class="form-label">Días</div>
+                <div class="d-flex flex-wrap gap-2">
+                    @for (int d = 0; d < 7; d++)
+                    {
+                        <input type="checkbox" class="btn-check" name="@(p).Dias" value="@d" id="j@(i)d@(d)" checked="@j.Dias.Contains(d)" autocomplete="off" />
+                        <label class="btn btn-outline-secondary" for="j@(i)d@(d)">@Asistencia.Web.Pages.Configuracion.HorarioEditarModel.NombresDias[d]</label>
+                    }
+                </div>
+            </div>
+            <div class="mb-3" data-rep="ciclo" hidden="@(!Model.Rotativo)" style="max-width: 16rem">
+                <label class="form-label" for="j@(i)ciclo">Días seguidos</label>
+                <input type="number" min="1" max="366" name="@(p).DiasCiclo" value="@j.DiasCiclo" id="j@(i)ciclo" class="form-control" />
+            </div>
+
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" name="@(p).Optativa" value="true" id="j@(i)opt" checked="@j.Optativa" />
+                <label class="form-check-label" for="j@(i)opt"><strong>Día optativo:</strong> se puede venir, pero si no viene no es ausencia.</label>
+            </div>
+            <div class="form-check mb-3">
+                <input type="checkbox" class="form-check-input" name="@(p).Compensable" value="true" id="j@(i)comp" checked="@j.Compensable" />
+                <label class="form-check-label" for="j@(i)comp"><strong>Día compensable</strong> (el sábado de las 44 horas): si no viene no es ausencia, pero sus horas se descuentan de las extras de esa semana. Si viene, las extras se pagan.</label>
+            </div>
+
+            <div data-tipo="CORRIDO PARTIDO" hidden="@flexible">
+                <div class="row g-3">
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.Entra1", j.Entra1, "Entra"); }</div>
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.Sale1", j.Sale1, "Sale", "Si es más temprano que la entrada, es del día siguiente."); }</div>
+                    <div class="col-6 col-md-3" data-tipo="PARTIDO" hidden="@(!partido)">@{ await Hora($"{p}.Entra2", j.Entra2, "Vuelve"); }</div>
+                    <div class="col-6 col-md-3" data-tipo="PARTIDO" hidden="@(!partido)">@{ await Hora($"{p}.Sale2", j.Sale2, "Sale (final)"); }</div>
+                </div>
+                <div class="row g-3 mt-1" data-tipo="CORRIDO" hidden="@(!corrido)">
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.PausaDesde", j.PausaDesde, "Descanso desde"); }</div>
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.PausaHasta", j.PausaHasta, "Descanso hasta"); }</div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Descanso de hasta</label>
+                        <input name="@(p).PausaTiempo" value="@j.PausaTiempo" class="form-control campo-hora" placeholder="1:00" maxlength="5" autocomplete="off" />
+                        <div class="form-text">Vacío si no hay descanso.</div>
+                    </div>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-md-4">
+                        <label class="form-label">Si llega antes, las horas se pagan como</label>
+                        @{ await Concepto($"{p}.ConceptoAntes", j.ConceptoAntes, "No se pagan"); }
+                    </div>
+                    <div class="col-md-4" data-tipo="PARTIDO" hidden="@(!partido)">
+                        <label class="form-label">Si trabaja en el corte, se paga como</label>
+                        @{ await Concepto($"{p}.ConceptoIntermedias", j.ConceptoIntermedias, "No se paga"); }
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Si se queda después, se paga como</label>
+                        @{ await Concepto($"{p}.ConceptoDespues", j.ConceptoDespues, "No se paga"); }
+                    </div>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.ExtrasDesde", j.ExtrasDesde, "Extras desde las", "Antes no se cuenta nada."); }</div>
+                    <div class="col-6 col-md-3">@{ await Hora($"{p}.ExtrasHasta", j.ExtrasHasta, "Extras hasta las", "Después no se cuenta nada."); }</div>
+                </div>
+            </div>
+
+            <div data-tipo="FLEXIBLE" hidden="@(!flexible)">
+                <div class="row g-3">
+                    @foreach (var (k, titulo, concepto, cantidad) in new[] { (1, "Las primeras", j.Concepto1, j.Cantidad1), (2, "Las siguientes", j.Concepto2, j.Cantidad2), (3, "Después, hasta", j.Concepto3, j.Cantidad3) })
+                    {
+                        <div class="col-md-4">
+                            <label class="form-label">@titulo</label>
+                            <div class="input-group mb-1">
+                                <input name="@(p).Cantidad@(k)" value="@cantidad" class="form-control" placeholder="@(k == 1 ? "8:00" : "—")" maxlength="5" autocomplete="off" />
+                                <span class="input-group-text">horas</span>
+                            </div>
+                            @{ await Concepto($"{p}.Concepto{k}", concepto, k == 1 ? "Elegir cómo se pagan" : "No se pagan"); }
+                        </div>
+                    }
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-6 col-md-3">
+                        @{ await Hora($"{p}.EntradaTope", j.EntradaTope, "Llegada tarde después de las", "Vacío: no se controla."); }
+                        <div class="form-check"><input type="checkbox" class="form-check-input" name="@(p).EntradaTopeSiguiente" value="true" id="j@(i)ets" checked="@j.EntradaTopeSiguiente" /><label class="form-check-label" for="j@(i)ets">del día siguiente</label></div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        @{ await Hora($"{p}.CambioDia", j.CambioDia, "El día empieza a las", "Para turnos noche. Vacío: a la medianoche."); }
+                        <div class="form-check"><input type="checkbox" class="form-check-input" name="@(p).CambioDiaSiguiente" value="true" id="j@(i)cds" checked="@j.CambioDiaSiguiente" /><label class="form-check-label" for="j@(i)cds">del día siguiente</label></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button name="accion" value="agregar" class="btn btn-outline-primary" formnovalidate>+ Agregar otra jornada</button>
+        <span class="flex-grow-1"></span>
+        <a asp-page="Horarios" class="btn btn-link">Cancelar</a>
+        <button name="accion" value="guardar" class="btn btn-primary">Guardar horario</button>
+    </div>
+</form>
+
+@if (h != null && h.Activo)
+{
+    <div class="bloque mt-4">
+        <h2 class="h6">Dar de baja este horario</h2>
+        @if (Model.Personas > 0)
+        {
+            <p class="ayuda mb-0">No se puede dar de baja mientras lo tengan @Model.Personas @(Model.Personas == 1 ? "persona" : "personas").</p>
+        }
+        else
+        {
+            <p class="ayuda">Nadie lo tiene asignado. Deja de aparecer en la lista; los días ya pasados no cambian.</p>
+            <form method="post" asp-page-handler="Baja" asp-route-id="@h.Id" onsubmit="return confirm('¿Dar de baja el horario @h.Descripcion?')">
+                <button class="btn btn-outline-danger btn-sm">Dar de baja</button>
+            </form>
+        }
+    </div>
+}
+
+@section Scripts {
+<script>
+    // Muestra solo los campos que corresponden al tipo de horario y a la forma de repetirse.
+    (function () {
+        var form = document.getElementById('formHorario');
+        function actualizar() {
+            var tipo = form.querySelector('input[name="Tipo"]:checked').value;
+            var ciclo = form.querySelector('input[name="Rotativo"]:checked').value === 'true';
+            document.querySelectorAll('[data-tipo]').forEach(function (el) {
+                var visible = el.dataset.tipo.split(' ').indexOf(tipo) >= 0;
+                var padre = el.parentElement.closest('[data-tipo]');
+                el.hidden = !visible || (padre && padre.dataset.tipo.split(' ').indexOf(tipo) < 0);
+            });
+            document.querySelectorAll('[data-rep]').forEach(function (el) {
+                el.hidden = (el.dataset.rep === 'ciclo') !== ciclo;
+            });
+        }
+        form.addEventListener('change', function (e) {
+            if (e.target.name === 'Tipo' || e.target.name === 'Rotativo') actualizar();
+        });
+    })();
+</script>
+}

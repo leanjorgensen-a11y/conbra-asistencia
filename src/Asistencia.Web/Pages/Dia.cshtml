@@ -1,0 +1,149 @@
+@page
+@model DiaModel
+@{
+    ViewData["Title"] = "Asistencia del día";
+    var f = Model.Fecha!.Value;
+    var hoy = DateOnly.FromDateTime(DateTime.Today);
+    var revisar = Model.Todas.Count(x => x.EsProblema);
+}
+<div class="titulo-pagina">Asistencia del día</div>
+<div class="subtitulo">@f.ToString("dddd d 'de' MMMM 'de' yyyy")@(f == hoy ? " (hoy)" : f == hoy.AddDays(-1) ? " (ayer)" : "")</div>
+
+<form method="get" class="bloque row g-3 align-items-end">
+    <input type="hidden" name="Filtro" value="@Model.Filtro" />
+    @if (!string.IsNullOrWhiteSpace(Model.Motivo)) { <input type="hidden" name="Motivo" value="@Model.Motivo" /> }
+    <div class="col-sm-6 col-md-3">
+        <label class="form-label" for="fecha">Día</label>
+        <input id="fecha" type="date" name="Fecha" value="@f.ToString("yyyy-MM-dd")" max="@hoy.ToString("yyyy-MM-dd")" class="form-control" onchange="this.form.submit()" />
+    </div>
+    <div class="col-sm-6 col-md-3">
+        <label class="form-label" for="seccion">Sector</label>
+        <select id="seccion" name="Seccion" class="form-select" onchange="this.form.submit()">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in Model.Secciones)
+            {
+                <option value="@s.Id" selected="@(Model.Seccion == s.Id)">@s.Descripcion</option>
+            }
+        </select>
+    </div>
+    <div class="col-sm-8 col-md-4">
+        <label class="form-label" for="buscar">Buscar persona</label>
+        <input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Apellido, nombre o legajo" class="form-control" />
+    </div>
+    <div class="col-sm-4 col-md-2 d-flex gap-2">
+        <a class="btn btn-outline-secondary flex-fill" title="Día anterior" href="?Fecha=@f.AddDays(-1).ToString("yyyy-MM-dd")&Seccion=@Model.Seccion&Filtro=@Model.Filtro&Motivo=@Uri.EscapeDataString(Model.Motivo ?? "")">&larr;</a>
+        @if (f < hoy)
+        {
+            <a class="btn btn-outline-secondary flex-fill" title="Día siguiente" href="?Fecha=@f.AddDays(1).ToString("yyyy-MM-dd")&Seccion=@Model.Seccion&Filtro=@Model.Filtro&Motivo=@Uri.EscapeDataString(Model.Motivo ?? "")">&rarr;</a>
+        }
+    </div>
+</form>
+
+@if (!string.IsNullOrWhiteSpace(Model.Motivo))
+{
+    <div class="bloque d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div><span class="fw-semibold">Con @Model.Motivo</span> <span class="ayuda">· @Model.Filas.Count @(Model.Filas.Count == 1 ? "persona" : "personas")</span></div>
+        <a class="btn btn-sm btn-outline-secondary" href="@Model.Enlace(Model.Filtro)">Ver a todos</a>
+    </div>
+}
+<div class="chips">
+    <a class="chip @(string.IsNullOrEmpty(Model.Filtro) ? "elegido" : "")" href="@Model.Enlace(null)">Todos <strong>@Model.Todas.Count</strong></a>
+    <a class="chip @(Model.Filtro == "revisar" ? "elegido" : "")" href="@Model.Enlace("revisar")">
+        <span class="estado @(revisar > 0 ? "problema" : "ok") p-0 bg-transparent"><partial name="_Icono" model="@(revisar > 0 ? "falta" : "ok")" /></span>
+        Para revisar <strong>@revisar</strong>
+    </a>
+    @foreach (var g in Model.Todas.GroupBy(x => x.Estado).OrderBy(g => g.Key))
+    {
+        <a class="chip @(Model.Filtro == g.Key.ToString() ? "elegido" : "")" href="@Model.Enlace(g.Key.ToString())">
+            <span class="estado @FilaDia.Clase(g.Key) p-0 bg-transparent"><partial name="_Icono" model="@FilaDia.Icono(g.Key)" /></span>
+            @FilaDia.Etiqueta(g.Key) <strong>@g.Count()</strong>
+        </a>
+    }
+</div>
+
+@if (Model.Todas.Count == 0 && Model.NoFichan > 0)
+{
+    <partial name="_AvisoNoFichan" model="@((Model.NoFichan, Model.FiltroGlobal))" />
+}
+else if (Model.Filas.Count == 0)
+{
+    <div class="bloque p-0">
+        @if (string.IsNullOrEmpty(Model.Filtro) || Model.Filtro == "todos")
+        {
+            <partial name="_Vacio" model="@(("personas", "No hay nadie para mostrar", (string?)"Probá con otro sector o borrá la búsqueda."))" />
+        }
+        else
+        {
+            <div class="vacio-estado ok">
+                <div class="vacio-icono"><partial name="_Icono" model="@("ok")" /></div>
+                @{
+                    var (tituloVacio, textoVacio) = Model.Filtro switch
+                    {
+                        "revisar" => ("Todo en orden 👌", "No hay nada para revisar en este día."),
+                        nameof(TipoEstado.NoVino) => ("Nadie faltó 🎉", "Todos los que tenían que venir vinieron o tienen una novedad."),
+                        nameof(TipoEstado.Incompleto) => ("No falta ninguna fichada 👌", "Todos tienen su entrada y su salida."),
+                        nameof(TipoEstado.TodaviaNo) => ("Ya ficharon todos 👍", "No queda nadie por llegar."),
+                        _ => ("Nadie en esta lista", "No hay personas con este estado para el día elegido."),
+                    };
+                }
+                <div class="vacio-titulo">@tituloVacio</div>
+                <div class="vacio-texto">@textoVacio</div>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="tabla">
+        <table class="table table-hover">
+            <thead><tr><th>Empleado</th><th>Sector</th><th>Entradas y salidas</th><th class="num">Horas</th><th>Estado</th>@if (Model.PuedeCorregir || Model.PuedeNovedades) { <th></th> }</tr></thead>
+            <tbody>
+            @{ int? grupo = null; var porGrupo = Model.Filtro == nameof(TipoEstado.TodaviaNo); }
+            @foreach (var r in Model.Filas)
+            {
+                if (porGrupo && grupo != r.Prioridad.Item1)
+                {
+                    grupo = r.Prioridad.Item1;
+                    <tr class="grupo-filas"><td colspan="6">@(grupo switch
+                    {
+                        0 => "Con hora de entrada fija: ya tendrían que haber fichado",
+                        1 => "Según la hora a la que entraron el último día que trabajaron",
+                        _ => "Sin hora de entrada conocida (no ficharon en las últimas dos semanas)",
+                    })</td></tr>
+                }
+                <tr class="@(r.Laborable ? "" : "no-laborable")">
+                    <td>
+                        <a asp-page="/Empleado" asp-route-id="@r.Empleado.Id" asp-route-mes="@f.ToString("yyyy-MM")" class="fw-semibold">@r.Empleado.Apellido, @r.Empleado.Nombre</a>
+                        <div class="ayuda">Legajo @r.Empleado.Legajo</div>
+                    </td>
+                    <td>@r.Empleado.Seccion?.Descripcion</td>
+                    <td class="horario-dia">@await Html.PartialAsync("_Fichadas", (r, false))@if (r.Reduccion != null) { <div class="reduccion-dia" title="Jornada reducida: lo que trabaje de más es extra">@r.Reduccion</div> }</td>
+                    <td class="num">@(r.Dia == null || r.Dia.MinutosTrabajados == 0 ? "" : $"{r.Dia.MinutosTrabajados / 60}:{r.Dia.MinutosTrabajados % 60:00} h")</td>
+                    <td>
+                    @if ((Model.PuedeNovedades && r.Estado == TipoEstado.SinJustificar) || (Model.PuedeCorregir && r.Estado == TipoEstado.Incompleto))
+                    {
+                        <button type="button" class="estado-boton" title="@(r.Estado == TipoEstado.SinJustificar ? "Justificar la salida" : "Completar la fichada que falta")" data-carga-dia data-empleado="@r.Empleado.Id" data-nombre="@r.Empleado.Apellido, @r.Empleado.Nombre" data-fecha="@r.Fecha.ToString("yyyy-MM-dd")" data-pestana="@(r.Estado == TipoEstado.SinJustificar ? "salida" : "fichada")" data-ayuda="@r.AyudaCarga()"><partial name="_Estado" model="r" /></button>
+                    }
+                    else
+                    {
+                        <partial name="_Estado" model="r" />
+                    }
+                </td>
+                    @if (Model.PuedeCorregir || Model.PuedeNovedades)
+                    {
+                        var pestana = r.Estado is TipoEstado.Incompleto && Model.PuedeCorregir ? "fichada" : r.Estado is TipoEstado.SinJustificar ? "salida" : "novedad";
+                        <td class="text-end">
+                            <button type="button" class="btn btn-sm @(r.EsProblema ? "btn-outline-primary" : "btn-light") boton-cargar" data-carga-dia data-empleado="@r.Empleado.Id" data-nombre="@r.Empleado.Apellido, @r.Empleado.Nombre" data-fecha="@f.ToString("yyyy-MM-dd")" data-pestana="@pestana" data-ayuda="@r.AyudaCarga()">+ Cargar</button>
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="ayuda mt-2">Con <strong>+ Cargar</strong> se le carga a esa persona una novedad, una fichada olvidada o una salida justificada sin salir de esta pantalla. Para ver todo el mes, hacé clic en el nombre.</p>
+    @if (Model.PuedeCorregir || Model.PuedeNovedades)
+    {
+        <partial name="_CargaDia" model="(Model.Justificaciones, Model.PuedeCorregir, Model.PuedeNovedades)" />
+    }
+}

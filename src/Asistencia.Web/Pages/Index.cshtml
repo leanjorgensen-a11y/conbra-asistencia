@@ -1,0 +1,176 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Inicio";
+    var sinDatos = Model.Relojes.Count(r => !Model.AlDia(r));
+    int pct = Model.EsperadosHoy == 0 ? 0 : (int)Math.Round(100.0 * Model.PresentesHoy / Model.EsperadosHoy);
+    string Pct(int parte, int total) => total == 0 ? "0" : (100.0 * parte / total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    var iconos = new Dictionary<string, string> { ["vacaciones"] = "calendario", ["cumple"] = "personas", ["contrato"] = "informe" };
+}
+@if (Model.TieneImagen)
+{
+    <div class="guarda" style="background-image: url('/Marca?handler=Imagen')" role="presentation"></div>
+}
+<div class="titulo-pagina">Hola, @Model.Saludo</div>
+<div class="subtitulo">@Model.Hoy.ToString("dddd d 'de' MMMM 'de' yyyy"). Esto es lo que conviene mirar hoy:</div>
+@if (Model.Fichan == 0 && Model.NoFichan > 0)
+{
+    <partial name="_AvisoNoFichan" model="@((Model.NoFichan, Model.Filtro))" />
+}
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato ok" asp-page="/Dia" asp-route-Filtro="@nameof(TipoEstado.Trabajando)">
+            <div class="numero">@Model.Trabajando</div>
+            <div class="etiqueta">están trabajando ahora</div>
+            <div class="accion">Ver quiénes <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(Model.TodaviaNo > 0 ? "atencion" : "ok")" asp-page="/Dia" asp-route-Filtro="@nameof(TipoEstado.TodaviaNo)">
+            <div class="numero">@Model.TodaviaNo</div>
+            <div class="etiqueta">todavía no ficharon hoy</div>
+            <div class="accion">Ver quiénes <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(Model.RevisarAyer > 0 ? "problema" : "ok")" asp-page="/Dia" asp-route-Fecha="@Model.Ayer.ToString("yyyy-MM-dd")" asp-route-Filtro="revisar">
+            <div class="numero">@Model.RevisarAyer</div>
+            <div class="etiqueta">casos de ayer para revisar</div>
+            <div class="accion">Revisar <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+    <div class="col-6 col-lg-3">
+        <a class="tarjeta-dato @(sinDatos > 0 ? "problema" : "ok")" href="#relojes">
+            <div class="numero">@sinDatos</div>
+            <div class="etiqueta">@(sinDatos == 1 ? "reloj con problemas" : "relojes con problemas")</div>
+            <div class="accion">Ver relojes <partial name="_Icono" model="@("flecha")" /></div>
+        </a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="bloque h-100 mb-0">
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
+                <h2 class="h6 mb-0">Asistencia de los últimos días</h2>
+                <div class="leyenda">
+                    <span><i class="punto presente"></i>Vinieron</span><span><i class="punto novedad"></i>Con novedad</span>
+                    <span><i class="punto novino"></i>No vino</span><span><i class="punto sindatos"></i>Reloj sin datos</span>
+                </div>
+            </div>
+            @if (Model.Grafico.Count == 0)
+            {
+                <partial name="_Vacio" model="@(("dia", "Todavía no hay datos", (string?)"El gráfico se arma con las fichadas de los últimos 14 días."))" />
+            }
+            else
+            {
+                <div class="grafico" role="img" aria-label="Asistencia por día de los últimos 14 días">
+                    @foreach (var d in Model.Grafico)
+                    {
+                        var titulo = $"{d.Fecha:dddd d/MM}: {d.Presentes} vinieron, {d.ConNovedad} con novedad, {d.NoVino} no vinieron, {d.SinDatos} sin datos del reloj";
+                        <a class="columna" asp-page="/Dia" asp-route-Fecha="@d.Fecha.ToString("yyyy-MM-dd")" title="@titulo">
+                            <span class="valor">@Pct(d.Presentes, d.Total)%</span>
+                            <span class="barra">
+                                <span class="seg sindatos" style="height:@Pct(d.SinDatos, d.Total)%"></span>
+                                <span class="seg novino" style="height:@Pct(d.NoVino, d.Total)%"></span>
+                                <span class="seg novedad" style="height:@Pct(d.ConNovedad, d.Total)%"></span>
+                                <span class="seg presente" style="height:@Pct(d.Presentes, d.Total)%"></span>
+                            </span>
+                            <span class="dia @(d.Fecha == Model.Hoy ? "hoy" : "")">@d.Fecha.ToString("ddd")<br />@d.Fecha.Day</span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="bloque h-100 mb-0">
+            <h2 class="h6 mb-3">Hoy</h2>
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="dona" style="--p:@pct" role="img" aria-label="@pct % de presentes"><span>@pct%</span></div>
+                <div class="small">
+                    <div><strong>@Model.PresentesHoy</strong> de @Model.EsperadosHoy vinieron</div>
+                    <div class="ayuda">@Model.TodaviaNo todavía no ficharon · @Model.ConNovedadHoy con novedad@(Model.EntranMasTarde > 0 ? $" · {Model.EntranMasTarde} entran más tarde" : "")</div>
+                </div>
+            </div>
+            @if (Model.MotivosHoy.Count > 0)
+            {
+                <div class="ficha-titulo">Novedades de hoy</div>
+                <ul class="lista-motivos">
+                    @foreach (var (motivo, cant) in Model.MotivosHoy)
+                    {
+                        <li><a asp-page="/Dia" asp-route-Fecha="@Model.Hoy.ToString("yyyy-MM-dd")" asp-route-Motivo="@motivo" title="Ver quiénes están con @motivo hoy"><span>@motivo</span><strong>@cant &rarr;</strong></a></li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="ayuda mb-0">Nadie tiene novedades cargadas para hoy.</p>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="bloque h-100 mb-0">
+            <div class="d-flex justify-content-between align-items-baseline mb-2">
+                <h2 class="h6 mb-0">Esta semana</h2>
+                @if (Model.VeContratos && Model.ContratosPendientes > 0)
+                {
+                    <a asp-page="/Contratos/Index" class="small">@Model.ContratosPendientes @(Model.ContratosPendientes == 1 ? "contrato para decidir" : "contratos para decidir")</a>
+                }
+            </div>
+            @if (Model.Proximos.Count == 0)
+            {
+                <partial name="_Vacio" model="@(("calendario", "Nada en los próximos días", (string?)"Acá aparecen las vacaciones que empiezan, los contratos que vencen y los cumpleaños."))" />
+            }
+            else
+            {
+                <ul class="proximos">
+                    @foreach (var x in Model.Proximos)
+                    {
+                        <li>
+                            <span class="fecha-chica @(x.Fecha == Model.Hoy ? "hoy" : "")"><span>@x.Fecha.ToString("ddd")</span><strong>@x.Fecha.Day</strong></span>
+                            <span class="tipo @x.Tipo"><partial name="_Icono" model="@iconos[x.Tipo]" /></span>
+                            <span class="flex-fill">
+                                <a href="@Url.Page(x.Pagina ?? "/Empleado", new { id = x.EmpleadoId })">@Model.Nombre(x.EmpleadoId)</a>
+                                <span class="d-block ayuda">@x.Texto@if (Model.Sector(x.EmpleadoId) is string sec) { <text> · <span class="text-nowrap">@sec</span></text> }</span>
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="bloque h-100 mb-0" id="relojes">
+            <h2 class="h6 mb-1">Relojes</h2>
+            <p class="ayuda small">Si un reloj se pone en rojo (no se puede descargar), avisá a sistemas. Que un reloj no tenga fichadas recientes no es una falla: puede que nadie haya fichado.</p>
+            <ul class="relojes">
+            @foreach (var r in Model.Relojes)
+            {
+                var h = r.HorasSinDatos;
+                var ok = Model.AlDia(r);
+                <li>
+                    <span class="luz @(ok ? "ok" : "problema")" title="@(ok ? "Funcionando" : r.DescargaDirecta ? "No se puede descargar" : "Sin datos nuevos")"></span>
+                    <span class="flex-fill"><strong>@r.Nombre</strong>
+                        <span class="d-block ayuda small">@(r.Ultima == null ? "nunca envió fichadas" : $"última fichada {r.Ultima:dd/MM HH:mm}")@if (h != null) { <text> · hace @(h < 1 ? "menos de 1 hora" : h < 48 ? $"{h:F0} h" : $"{h / 24:F0} días")</text> }</span>
+                        @if (r.DescargaDirecta)
+                        {
+                            <span class="d-block ayuda small">
+                                @if (r.UltimaDescargaEn is not DateTime d) { <text>todavía no se descargó</text> }
+                                else if (r.UltimaDescargaOk) { <text>descargado @IndexModel.Hace(DateTime.Now - d)</text> }
+                                else { <span class="text-danger" title="@r.UltimaDescargaResultado">no se pudo descargar (@IndexModel.Hace(DateTime.Now - d))</span> }
+                            </span>
+                        }
+                    </span>
+                    @if (r.ListaRechazada) { <a asp-page="/Configuracion/Copias" class="estado problema" title="El reloj vino casi vacío: ¿lo borraron o lo cambiaron?">Reloj vacío: restaurar</a> }
+                    else if (!ok) { <span class="estado problema">@(r.DescargaDirecta ? (r.UltimaDescargaOk ? "Descarga atrasada" : "No descarga") : "Sin datos")</span> }
+                </li>
+            }
+            </ul>
+        </div>
+    </div>
+</div>

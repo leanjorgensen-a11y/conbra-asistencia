@@ -1,0 +1,20 @@
+# Compilados y publicaciones (se regeneran con publicar.sh)
+dist/
+bin/
+obj/
+.vs/
+TestResults/
+*.user
+__pycache__/
+*.py[cod]
+
+# Capturas de pantalla con datos reales del personal
+docs/capturas/
+
+# Configuración local con claves (las claves las cargan los scripts de instalacion)
+appsettings.*.local.json
+*.env
+.env*
+
+# Metadatos de Windows
+*:Zone.Identifier

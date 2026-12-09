@@ -1,0 +1,129 @@
+@page
+@model EnrolamientoModel
+@{
+    var e = Model.Empleado;
+    ViewData["Title"] = $"Enrolamiento: {e.Apellido}, {e.Nombre}";
+    int pendientes = Model.Pedidos.Count(p => p.EnroladoEn == null);
+}
+<div class="no-imprimir">
+    @if (User.IsInRole(Asistencia.Datos.Entidades.Perfiles.Enrolador))
+    {
+        <a asp-page="/Gestion/Index" class="volver" data-volver>&larr; Volver a Gestión de relojes</a>
+    }
+    else
+    {
+        <a asp-page="/Empleado" asp-route-id="@e.Id" class="volver" data-volver>&larr; Ver la ficha de @e.Apellido, @e.Nombre</a>
+    }
+</div>
+<div class="bloque">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+        <div>
+            <div class="ayuda text-uppercase small fw-semibold">Orden de enrolamiento</div>
+            <div class="titulo-pagina mb-0">@e.Apellido, @e.Nombre</div>
+            <div class="ayuda fs-6">@(e.Seccion?.Descripcion ?? "Sin sector") · Horario: @(Model.Horario ?? "sin horario") @if (e.FechaIngreso != null) { <text>· Ingreso @e.FechaIngreso.Value.ToString("dd/MM/yyyy")</text> }</div>
+        </div>
+        <div class="text-center numero-enrolar">
+            <div class="ayuda small">Enrolar con el número</div>
+            <div class="numero">@e.NumeroReloj</div>
+            <div class="ayuda small">Legajo @(e.Legajo ?? "-")</div>
+        </div>
+    </div>
+    @if (Model.EnAsis.Count > 0 && pendientes == 0 && Model.Pedidos.Count > 0) { }
+    else if (Model.EnAsis.Count > 0)
+    {
+        <div class="alert alert-success mt-3 mb-0">
+            Asis tiene guardada su <strong>@string.Join(", ", Model.EnAsis)</strong>: se copia sola a los relojes de la lista en unos minutos, sin ir al reloj.
+            Cuando termina, el reloj queda <strong>enrolado</strong>. Si en algún reloj no la reconoce bien, enrolala ahí de nuevo con el número @e.NumeroReloj.
+        </div>
+    }
+    else
+    {
+        <ol class="mt-3 mb-0">
+            <li>En <strong>un</strong> reloj de la lista, entrar al menú del equipo y dar de alta al usuario con el número <strong>@e.NumeroReloj</strong>.</li>
+            <li>Registrar la cara o la huella de la persona y pedirle que fiche una vez para probar.</li>
+            <li>Con esa primera fichada (puede tardar hasta 15 minutos), ese reloj queda <strong>enrolado</strong>, Asis guarda una copia de su cara y la copia sola a los demás relojes de la lista.</li>
+        </ol>
+    }
+</div>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Reloj</th><th>Estado</th><th class="no-imprimir"></th></tr></thead>
+        <tbody>
+        @if (Model.Pedidos.Count == 0 && Model.YaEnrolada.Count == 0)
+        {
+            <tr><td colspan="3" class="sin-datos">Todavía no se eligió ningún reloj.</td></tr>
+        }
+        @foreach (var p in Model.Pedidos)
+        {
+            <tr>
+                <td class="fw-semibold">@p.Reloj!.Nombre <span class="ayuda fw-normal small">(@p.Reloj.Ip)</span></td>
+                <td>
+                    @if (p.EnroladoEn == null) { <span class="estado atencion">Pendiente</span> <span class="ayuda small ms-1">pedido el @p.PedidoEn.ToString("dd/MM HH:mm")</span> }
+                    else if (p.MarcadoPor == "Copia desde Asis") { <span class="estado ok">Enrolado</span> <span class="ayuda small ms-1">copiado desde Asis el @p.EnroladoEn.Value.ToString("dd/MM HH:mm")</span> }
+                    else if (p.MarcadoPor == null) { <span class="estado ok">Enrolado</span> <span class="ayuda small ms-1">primera fichada el @p.EnroladoEn.Value.ToString("dd/MM HH:mm")</span> }
+                    else { <span class="estado ok">Enrolado</span> <span class="ayuda small ms-1">marcado por @p.MarcadoPor el @p.EnroladoEn.Value.ToString("dd/MM HH:mm")</span> }
+                    @{ var copias = Model.Copias[p.RelojId].Where(c => p.EnroladoEn == null || c.HechaEn == null).GroupBy(c => c.Respaldo).Select(g => g.First()).ToList(); }
+                    @if (p.EnroladoEn == null && copias.Count > 0)
+                    {
+                        <div class="ayuda small no-imprimir">Copiando desde Asis:
+                            @string.Join(" · ", copias.Select(c => Asistencia.Datos.Calculo.PlanCopias.Nombre(c.Respaldo) + " " + (c.HechaEn != null ? "lista" : c.Cancelado ? "no se pudo" : c.Intentos > 0 ? "reintentando" : "pendiente")))
+                            @if (copias.FirstOrDefault(c => c.HechaEn == null && c.Resultado != null) is { } x) { <span class="d-block">@x.Resultado</span> }
+                        </div>
+                    }
+                </td>
+                <td class="text-end text-nowrap no-imprimir">
+                    @if (p.EnroladoEn == null)
+                    {
+                        <form method="post" asp-page-handler="Marcar" asp-route-id="@e.Id" asp-route-reloj="@p.RelojId" class="d-inline">
+                            <button class="btn btn-link btn-sm p-0">ya lo enrolé</button>
+                        </form>
+                    }
+                    <form method="post" asp-page-handler="Quitar" asp-route-id="@e.Id" asp-route-reloj="@p.RelojId" class="d-inline ms-2" onsubmit="return confirm('¿Quitar @p.Reloj.Nombre de la orden?')">
+                        <button class="btn btn-link btn-sm p-0 text-danger">quitar</button>
+                    </form>
+                </td>
+            </tr>
+        }
+        @foreach (var x in Model.YaEnrolada)
+        {
+            var tiene = Asistencia.Datos.Calculo.PlanCopias.Respaldos(x.Respaldos).Where(r => Asistencia.Datos.Calculo.PlanCopias.Plantilla(r) != null).Order()
+                .Select(r => r <= 9 ? "huella" : Asistencia.Datos.Calculo.PlanCopias.Nombre(r)).Distinct().ToList();
+            <tr>
+                <td class="fw-semibold">@x.Reloj!.Nombre <span class="ayuda fw-normal small">(@x.Reloj.Ip)</span></td>
+                <td>
+                    <span class="estado ok">Enrolado</span>
+                    <span class="ayuda small ms-1">ya estaba en el reloj@(tiene.Count > 0 ? ": " + string.Join(", ", tiene) : "") (leído el @x.LeidoEn.ToString("dd/MM HH:mm"))</span>
+                </td>
+                <td></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+
+<div class="d-flex flex-wrap gap-3 align-items-start mt-3 no-imprimir">
+    <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-1" onclick="window.print()"><partial name="_Icono" model="@("imprimir")" /> Imprimir la orden</button>
+    @if (Model.OtrosRelojes.Count > 0)
+    {
+        <details class="bloque mb-0 py-2 px-3">
+            <summary>Agregar otro reloj</summary>
+            <form method="post" asp-page-handler="Agregar" asp-route-id="@e.Id" class="mt-2">
+                <div class="row row-cols-2 g-1">
+                    @foreach (var r in Model.OtrosRelojes)
+                    {
+                        <div class="col"><div class="form-check">
+                            <input type="checkbox" name="relojes" value="@r.Id" id="otro@(r.Id)" class="form-check-input" />
+                            <label for="otro@(r.Id)" class="form-check-label">@r.Nombre</label>
+                        </div></div>
+                    }
+                </div>
+                <button class="btn btn-primary btn-sm mt-2">Agregar</button>
+            </form>
+        </details>
+    }
+</div>
+@if (pendientes == 0 && Model.Pedidos.Count > 0)
+{
+    <p class="ayuda mt-3">Ya está enrolado en todos los relojes de la orden.</p>
+}

@@ -1,0 +1,78 @@
+@page
+@model PadronLegajosModel
+@using Asistencia.Web.Servicios
+@{
+    ViewData["Title"] = "Importar padrón de legajos";
+    string Clase(PadronLegajos.Accion a) => a switch
+    {
+        PadronLegajos.Accion.Alta => "ok",
+        PadronLegajos.Accion.Baja => "problema",
+        PadronLegajos.Accion.Aviso => "atencion",
+        _ => "info",
+    };
+    string Nombre(PadronLegajos.Accion a) => a switch
+    {
+        PadronLegajos.Accion.Alta => "Alta",
+        PadronLegajos.Accion.Completar => "Completa datos",
+        PadronLegajos.Accion.CambioSector => "Cambia de sector",
+        PadronLegajos.Accion.Baja => "Baja por egreso",
+        _ => "Para revisar",
+    };
+}
+<a asp-page="/Empleados" class="volver" data-volver>&larr; Volver a empleados</a>
+<div class="titulo-pagina">Importar padrón de legajos</div>
+<div class="subtitulo">El Excel de legajos de sueldos (sin títulos: legajo, apellido, nombre, DNI, nacimiento, sexo, CUIL, calle, altura, CP, localidad, teléfono, ingreso, egreso, código de sector y sector). Primero se ve qué va a hacer; nada se guarda hasta confirmar.</div>
+
+<div class="bloque small">
+    <ul class="mb-0 ps-3">
+        <li><strong>Sucursales</strong> (el código de sector coincide con una sucursal de Asis): da de alta a quien falta (como <em>No ficha</em>), completa los datos que faltan, cambia el sector si cambió y da de baja a quien tiene egreso.</li>
+        <li><strong>Central</strong>: completa los datos que Asis no tiene (legajo, DNI, CUIL, nacimiento, domicilio…) y da de baja, con la fecha de egreso, a quien egresó. No da altas ni cambia sectores.</li>
+        <li>Si alguien con egreso fichó después de esa fecha, no se le da la baja: queda <strong>para revisar</strong> (puede ser un reingreso que el padrón todavía no tiene).</li>
+        <li>Nunca pisa un dato que ya está cargado en Asis. Las personas se reconocen por legajo o, si no, por DNI.</li>
+    </ul>
+</div>
+
+<form method="post" asp-page-handler="Simular" enctype="multipart/form-data" class="bloque row g-3 align-items-end">
+    <div class="col-md-8"><label class="form-label" for="archivo">Archivo (.xlsx)</label><input id="archivo" type="file" name="archivo" accept=".xlsx" required class="form-control" /></div>
+    <div class="col-md-4"><button class="btn btn-primary w-100">Ver qué se importa</button></div>
+</form>
+
+@if (Model.Personas > 0)
+{
+    var porAccion = Model.Cambios.GroupBy(c => c.Accion).ToDictionary(g => g.Key, g => g.Count());
+    int aplicar = Model.Cambios.Count(c => c.Accion != PadronLegajos.Accion.Aviso);
+    <div class="bloque">
+        <p class="mb-2">@Model.Filas.ToString("N0") filas leídas, @Model.Personas.ToString("N0") personas@(Model.Ilegibles > 0 ? $" ({Model.Ilegibles} filas no se pudieron leer)" : ""). Sin cambios para el resto.</p>
+        <div class="chips mb-3">
+            @foreach (var a in Enum.GetValues<PadronLegajos.Accion>())
+            {
+                <span class="chip"><span class="estado @Clase(a) p-0 bg-transparent">●</span> @Nombre(a) <strong>@porAccion.GetValueOrDefault(a)</strong></span>
+            }
+        </div>
+        @if (aplicar > 0)
+        {
+            <form method="post" asp-page-handler="Aplicar" onsubmit="return confirm('¿Aplicar @aplicar cambios? Queda todo registrado en la auditoría.')">
+                <input type="hidden" name="datos" value="@Model.Datos" />
+                <button class="btn btn-primary">Aplicar @aplicar cambios</button>
+            </form>
+        }
+        else { <div class="ayuda">No hay nada para aplicar: Asis ya está al día con este padrón.</div> }
+    </div>
+    <div class="tabla">
+        <table class="table">
+            <thead><tr><th>Legajo</th><th>En el padrón</th><th>Sector</th><th>En Asis</th><th>Qué hace</th></tr></thead>
+            <tbody>
+            @foreach (var c in Model.Cambios.OrderBy(c => c.Accion).ThenBy(c => c.Persona.Sector).ThenBy(c => c.Persona.Apellido))
+            {
+                <tr>
+                    <td>@c.Persona.Legajo</td>
+                    <td>@c.Persona.Apellido, @c.Persona.Nombre</td>
+                    <td>@c.Persona.Sector</td>
+                    <td>@c.EnAsis</td>
+                    <td><span class="estado @Clase(c.Accion)">@Nombre(c.Accion)</span> <span class="ayuda">@c.Detalle</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

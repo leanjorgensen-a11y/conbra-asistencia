@@ -1,0 +1,33 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.CorreoModel
+@{ ViewData["Title"] = "Correo"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a configuración</a>
+<div class="titulo-pagina">Correo</div>
+<div class="subtitulo">Datos del servidor de correo para mandar informes. Pedíselos a quien administre los correos de la empresa.</div>
+<form method="post" class="bloque" style="max-width: 900px">
+    <div asp-validation-summary="All" class="text-danger mb-2"></div>
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="SmtpServidor" class="form-label">Servidor de salida (SMTP)</label><input asp-for="SmtpServidor" class="form-control" placeholder="Ej.: smtp.office365.com o smtp.gmail.com" /></div>
+        <div class="col-md-2"><label asp-for="SmtpPuerto" class="form-label">Puerto</label><input asp-for="SmtpPuerto" class="form-control" /></div>
+        <div class="col-md-4">
+            <label asp-for="SmtpSeguridad" class="form-label">Seguridad</label>
+            <select asp-for="SmtpSeguridad" class="form-select">
+                <option value="STARTTLS">STARTTLS (puerto 587, lo más común)</option>
+                <option value="SSL">SSL (puerto 465)</option>
+                <option value="NINGUNA">Ninguna (servidor interno)</option>
+            </select>
+        </div>
+        <div class="col-md-6"><label asp-for="SmtpUsuario" class="form-label">Usuario</label><input asp-for="SmtpUsuario" class="form-control" autocomplete="off" /></div>
+        <div class="col-md-6">
+            <label asp-for="SmtpClave" class="form-label">Clave</label>
+            <input asp-for="SmtpClave" type="password" autocomplete="new-password" class="form-control" placeholder="@(Model.TieneClave ? "•••••• (cargada; vacío = no cambiar)" : "")" />
+            <div class="form-text">Se guarda cifrada.</div>
+        </div>
+        <div class="col-md-6"><label asp-for="CorreoRemitente" class="form-label">Se envía desde</label><input asp-for="CorreoRemitente" class="form-control" placeholder="asistencia@empresa.com.ar" /></div>
+    </div>
+    <button class="btn btn-primary mt-3">Guardar</button>
+</form>
+<form method="post" asp-page-handler="Probar" class="bloque row g-3 align-items-end" style="max-width: 900px">
+    <div class="col-md-8"><label class="form-label" for="prueba">Mandar un correo de prueba a</label><input id="prueba" name="Prueba" class="form-control" placeholder="tu.correo@empresa.com.ar" /></div>
+    <div class="col-md-4"><button class="btn btn-outline-primary w-100 d-inline-flex align-items-center justify-content-center gap-1"><partial name="_Icono" model="@("correo")" /> Enviar prueba</button></div>
+</form>

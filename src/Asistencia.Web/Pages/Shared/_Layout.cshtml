@@ -1,0 +1,194 @@
+@inject Asistencia.Datos.ConfiguracionSistema Configuracion
+@inject Asistencia.Datos.AsistenciaContext Db
+@inject Asistencia.Web.Servicios.Alcance AlcanceUsuario
+@inject Asistencia.Web.Servicios.EstadoSistema EstadoDelSistema
+@{
+    var cfg = await Configuracion.ObtenerAsync();
+    var actual = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    string Activo(string pagina) => (pagina == "/Index" ? actual == pagina : actual.StartsWith(pagina)) ? "activo" : "";
+    var color = System.Text.RegularExpressions.Regex.IsMatch(cfg.ColorPrincipal, "^#[0-9a-fA-F]{6}$") ? cfg.ColorPrincipal : "#4338ca";
+    bool esAdmin = User.Identity?.IsAuthenticated == true && (await Autorizacion.AuthorizeAsync(User, Politicas.Administrar)).Succeeded;
+    bool esRrhh = User.Identity?.IsAuthenticated == true && (await Autorizacion.AuthorizeAsync(User, Politicas.CorregirFichadas)).Succeeded;
+    bool gestionaRelojes = User.Identity?.IsAuthenticated == true && (await Autorizacion.AuthorizeAsync(User, Politicas.GestionarRelojes)).Succeeded;
+    bool veSistema = User.Identity?.IsAuthenticated == true && (await Autorizacion.AuthorizeAsync(User, Politicas.VerSistema)).Succeeded;
+    bool esEnrolador = User.IsInRole(Asistencia.Datos.Entidades.Perfiles.Enrolador);
+    var idUsuario = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var filtroGlobal = User.Identity?.IsAuthenticated == true ? await AlcanceUsuario.FiltroAsync() : default;
+    var asignacionesFiltro = User.Identity?.IsAuthenticated == true
+        ? await AlcanceUsuario.AsignacionesPermitidasAsync()
+        : [];
+    var yo = idUsuario == null ? null : await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+        Db.Users.Where(u => u.Id == idUsuario).Select(u => new Avatar(u.Id, u.FotoActualizada, u.NombreCompleto, "")));
+    // Compacto (75 %) de fabrica; normal solo si el usuario lo eligio. La pantalla de ingreso tambien va compacta.
+    bool compacto = idUsuario == null || !await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+        Db.Users, u => u.Id == idUsuario && u.Tamano == TamanoPantalla.Normal);
+    var aqui = Context.Request.Path + Context.Request.QueryString;
+}
+<!DOCTYPE html>
+<html lang="es" data-tamano="@(compacto ? TamanoPantalla.Compacto : "normal")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - @cfg.NombreProducto</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <style>:root { --primario: @color; --primario-oscuro: color-mix(in srgb, @color 80%, black); }</style>
+    @* Modo claro / oscuro / automatico (el de la PC): se aplica antes de pintar para que no parpadee. *@
+    <script>
+        (function () {
+            var t = 'auto'; try { t = localStorage.getItem('tema') || 'auto'; } catch (e) { }
+            var oscuro = t === 'oscuro' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.setAttribute('data-tema', oscuro ? 'oscuro' : 'claro');
+            document.documentElement.setAttribute('data-bs-theme', oscuro ? 'dark' : 'light');
+        })();
+    </script>
+</head>
+<body>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <div class="barra-movil">
+        <span class="fw-bold">@cfg.NombreProducto</span>
+        <button class="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1" type="button" id="abrirMenu" aria-controls="menuLateral" aria-expanded="false"><partial name="_Icono" model="@("lista")" /> Menú</button>
+    </div>
+    <div class="velo-menu" id="veloMenu" hidden></div>
+    <div class="app">
+        <aside class="lateral" id="menuLateral">
+            @if (cfg.LogoBase64 != null)
+            {
+                @* Con logo: el logo de la empresa arriba (sirve uno ancho o uno cuadrado) y el nombre del sistema abajo. *@
+                <a class="marca con-logo" asp-page="/Index">
+                    <span class="logo-caja"><img src="/Marca?handler=Logo" alt="@cfg.NombreEmpresa" /></span>
+                    <span class="nombre">@cfg.NombreProducto</span>
+                </a>
+            }
+            else
+            {
+                <a class="marca" asp-page="/Index">
+                    <span class="inicial">@cfg.NombreProducto[..1]</span>
+                    <span>
+                        <span class="nombre d-block">@cfg.NombreProducto</span>
+                        @if (!string.IsNullOrEmpty(cfg.NombreEmpresa)) { <span class="empresa d-block">@cfg.NombreEmpresa</span> }
+                    </span>
+                </a>
+            }
+            @if (asignacionesFiltro.Count > 1 && !esEnrolador)
+            {
+                @* Filtro global: todo lo que se muestra (listas, informes, tablero) queda dentro de lo elegido. *@
+                <form method="post" asp-page="/Filtro" class="filtro-global" data-sin-espera>
+                    <input type="hidden" name="volver" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                    <label for="filtroGlobal">Ver</label>
+                    <select id="filtroGlobal" name="valor" class="form-select form-select-sm" onchange="this.form.submit()">
+                        @foreach (var a in asignacionesFiltro)
+                        {
+                            <option value="@a.Id" selected="@(filtroGlobal.Id == a.Id)">@a.Nombre</option>
+                        }
+                        <option value="@Asistencia.Web.Servicios.Alcance.Todas" selected="@(filtroGlobal.Id == null)">Todas</option>
+                    </select>
+                </form>
+            }
+            <nav>
+                @if (!esEnrolador)
+                {
+                    <a class="@Activo("/Index")" asp-page="/Index"><partial name="_Icono" model="@("inicio")" /> Inicio</a>
+                    <a class="@Activo("/Dia")" asp-page="/Dia"><partial name="_Icono" model="@("dia")" /> Asistencia del día</a>
+                    <a class="@Activo("/Empleado")" asp-page="/Empleados"><partial name="_Icono" model="@("personas")" /> Empleados</a>
+                    <a class="@Activo("/Informes")" asp-page="/Informes/Index"><partial name="_Icono" model="@("informe")" /> Informes</a>
+                }
+                @if (esRrhh || esAdmin)
+                {
+                    <a class="@Activo("/Vacaciones")" asp-page="/Vacaciones/Index"><partial name="_Icono" model="@("calendario")" /> Vacaciones</a>
+                    <a class="@Activo("/Contratos")" asp-page="/Contratos/Index"><partial name="_Icono" model="@("informe")" /> Contratos</a>
+                    <a class="@Activo("/Sanciones")" asp-page="/Sanciones/Index"><partial name="_Icono" model="@("alerta")" /> Sanciones</a>
+                }
+                @if (esRrhh || esAdmin)
+                {
+                    <div class="grupo">Administración</div>
+                    <a class="@Activo("/Configuracion")" asp-page="/Configuracion/Index"><partial name="_Icono" model="@("ajustes")" /> Configuración</a>
+                }
+                @if (gestionaRelojes)
+                {
+                    @if (!esRrhh && !esAdmin) { <div class="grupo">Administración</div> }
+                    <a class="@Activo("/Gestion/Index")" asp-page="/Gestion/Index"><partial name="_Icono" model="@("reloj")" /> Gestión de relojes</a>
+                    <a class="@Activo("/Gestion/Tablero")" asp-page="/Gestion/Tablero"><partial name="_Icono" model="@("pulso")" /> Tablero de relojes</a>
+                    @if (esEnrolador) { <a class="@Activo("/Configuracion/Relojes")" asp-page="/Configuracion/Relojes"><partial name="_Icono" model="@("reloj")" /> Relojes</a> }
+                }
+                @if (esAdmin)
+                {
+                    <a class="@Activo("/Usuarios")" asp-page="/Usuarios/Index"><partial name="_Icono" model="@("llave")" /> Usuarios</a>
+                    <a class="@Activo("/Auditoria")" asp-page="/Auditoria/Index"><partial name="_Icono" model="@("lista")" /> Auditoría</a>
+                }
+                @if (veSistema)
+                {
+                    var criticas = await EstadoDelSistema.CriticasAsync();
+                    <a class="@Activo("/Sistema")" asp-page="/Sistema/Index"><partial name="_Icono" model="@("pulso")" /> Estado del sistema
+                        @if (criticas > 0) { <span class="contador-menu" title="Anomalías críticas">@criticas</span> }</a>
+                }
+            </nav>
+            @* Hora del servidor: se manda la hora local del servidor y el navegador la sigue contando. *@
+            <div class="reloj" id="relojServidor" title="Hora del servidor"
+                 data-ms="@((long)(DateTime.Now - DateTime.UnixEpoch).TotalMilliseconds)">
+                <span class="hora">@DateTime.Now.ToString("HH:mm:ss")</span>
+                <span class="fecha">@DateTime.Now.ToString("dddd d 'de' MMMM", new System.Globalization.CultureInfo("es-AR"))</span>
+            </div>
+            <div class="pie d-flex align-items-center justify-content-between gap-2">
+                <a class="cuenta @Activo("/Cuenta")" asp-page="/Cuenta/Index" title="Mi cuenta: foto, datos y clave">
+                    @if (yo != null) { <partial name="_Avatar" model="@yo" /> }
+                    <span class="text-truncate">@User.Identity.Name</span>
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-light boton-tema ms-auto" id="botonTema" title="Cambiar entre claro, oscuro y automático">
+                    <span class="tema-claro"><partial name="_Icono" model="@("sol")" /></span>
+                    <span class="tema-oscuro"><partial name="_Icono" model="@("luna")" /></span>
+                    <span class="visually-hidden">Tema</span>
+                </button>
+                <form method="post" asp-page="/Cuenta/Index" asp-page-handler="Tamano" asp-route-volver="@aqui">
+                    <input type="hidden" name="tamano" value="@(compacto ? TamanoPantalla.Normal : TamanoPantalla.Compacto)" />
+                    <button class="btn btn-sm btn-outline-light boton-tema" title="@(compacto ? "Pantalla compacta (75 %). Tocá para volver al tamaño normal." : "Tamaño normal. Tocá para achicar todo al 75 %.")">
+                        <span style="font-weight:700;font-size:.8rem;line-height:1">@(compacto ? "A+" : "A−")</span><span class="visually-hidden">Tamaño</span>
+                    </button>
+                </form>
+                <form method="post" asp-page="/Salir">
+                    <button class="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1"><partial name="_Icono" model="@("salir")" /> Salir</button>
+                </form>
+            </div>
+        </aside>
+        <main class="contenido">
+            <partial name="_Mensajes" />
+            @RenderBody()
+        </main>
+    </div>
+}
+else if (ViewData["PantallaCompleta"] is true)
+{
+    <main>@RenderBody()</main>
+}
+else
+{
+    <main class="container pb-5 pt-4">
+        @RenderBody()
+    </main>
+}
+
+    @* Ventana para confirmar acciones que piden motivo (anular una fichada, deshacer una correccion). *@
+    <div class="modal fade" id="ventanaMotivo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h2 class="modal-title fs-5" id="ventanaTitulo"></h2></div>
+                <div class="modal-body">
+                    <p id="ventanaTexto" class="mb-3"></p>
+                    <label for="ventanaMotivoTexto" class="form-label">Motivo</label>
+                    <input id="ventanaMotivoTexto" class="form-control" maxlength="200" placeholder="Escribí brevemente por qué" />
+                    <div id="ventanaAviso" class="text-danger mt-2 d-none">El motivo es obligatorio.</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary" id="ventanaConfirmar">Confirmar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

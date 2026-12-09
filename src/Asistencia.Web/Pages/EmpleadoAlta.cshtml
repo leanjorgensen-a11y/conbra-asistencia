@@ -1,0 +1,172 @@
+@page
+@model EmpleadoAltaModel
+@{ ViewData["Title"] = "Alta de empleado"; }
+<a asp-page="/Empleados" class="volver" data-volver>&larr; Volver a empleados</a>
+<div class="titulo-pagina">Alta de empleado</div>
+
+<form method="post" id="altaForm">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+    <div class="bloque">
+        <h2 class="h5">Datos de la persona</h2>
+        <div class="lector-dni mb-3">
+            <label for="altaDni" class="form-label mb-1">Lector de DNI</label>
+            <input id="altaDni" class="form-control" autocomplete="off" autofocus placeholder="Hacé clic acá y pasá el lector por el código de barras del frente del DNI" />
+            <div class="form-text" id="altaDniEstado">Completa apellido, nombre, documento, CUIL, sexo y fecha de nacimiento. También se puede cargar a mano.</div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-6"><label asp-for="Apellido" class="form-label">Apellido</label><input asp-for="Apellido" class="form-control" /><span asp-validation-for="Apellido" class="text-danger small"></span></div>
+            <div class="col-md-6"><label asp-for="Nombre" class="form-label">Nombre</label><input asp-for="Nombre" class="form-control" /><span asp-validation-for="Nombre" class="text-danger small"></span></div>
+            <div class="col-md-3"><label asp-for="Documento" class="form-label">Documento</label><input asp-for="Documento" class="form-control" inputmode="numeric" /><span asp-validation-for="Documento" class="text-danger small"></span></div>
+            <div class="col-md-3"><label asp-for="Cuil" class="form-label">CUIL</label><input asp-for="Cuil" class="form-control" placeholder="20-12345678-9" /><span asp-validation-for="Cuil" class="text-danger small"></span></div>
+            <div class="col-md-3"><label asp-for="Sexo" class="form-label">Sexo</label>
+                <select asp-for="Sexo" class="form-select">
+                    <option value="">—</option><option value="F">Femenino</option><option value="M">Masculino</option><option value="X">No binario</option>
+                </select>
+            </div>
+            <div class="col-md-3"><label asp-for="FechaNacimiento" class="form-label">Fecha de nacimiento</label><input asp-for="FechaNacimiento" type="date" class="form-control" /><span asp-validation-for="FechaNacimiento" class="text-danger small"></span></div>
+        </div>
+    </div>
+
+    <div class="bloque">
+        <h2 class="h5">Trabajo</h2>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="SeccionId" class="form-label">Sector</label>
+                <select asp-for="SeccionId" class="form-select" id="altaSector">
+                    <option value="">Elegí el sector</option>
+                    @foreach (var s in Model.Secciones) { <option value="@s.Id">@s.Descripcion</option> }
+                </select>
+                <span asp-validation-for="SeccionId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="AsignacionId" class="form-label">Asignación</label>
+                <select asp-for="AsignacionId" class="form-select" id="altaAsignacion">
+                    <option value="">Elegí</option>
+                    @foreach (var a in Model.Asignaciones) { <option value="@a.Id">@a.Nombre</option> }
+                </select>
+                <span asp-validation-for="AsignacionId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-5">
+                <label asp-for="HorarioId" class="form-label">Horario</label>
+                <select asp-for="HorarioId" class="form-select">
+                    <option value="">Elegí el horario</option>
+                    @foreach (var h in Model.Horarios) { <option value="@h.Id">@h.Descripcion (@h.Codigo)</option> }
+                </select>
+                <span asp-validation-for="HorarioId" class="text-danger small"></span>
+            </div>
+            <div class="col-md-3">
+                <label asp-for="FechaAlta" class="form-label">Fecha de alta</label>
+                <input asp-for="FechaAlta" type="date" class="form-control" />
+                <span asp-validation-for="FechaAlta" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label asp-for="Modalidad" class="form-label">Contrato</label>
+                <select asp-for="Modalidad" class="form-select" id="altaModalidad">
+                    @foreach (var (k, n) in Asistencia.Datos.Entidades.ModalidadContrato.Nombres) { <option value="@k">@n</option> }
+                </select>
+            </div>
+            <div class="col-md-4" id="altaFinCol">
+                <label asp-for="FinContrato" class="form-label">Fin del contrato</label>
+                <input asp-for="FinContrato" type="date" class="form-control" />
+                <div class="form-text" id="altaFinAyuda">En período de prueba se calcula solo si queda vacío.</div>
+                <span asp-validation-for="FinContrato" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4" id="altaMotivoCol">
+                <label asp-for="MotivoEventual" class="form-label">Motivo del eventual</label>
+                <input asp-for="MotivoEventual" maxlength="200" class="form-control" />
+            </div>
+            <div class="col-12 d-flex flex-wrap gap-4">
+                <div class="form-check"><input asp-for="CalculaExtras" class="form-check-input" /><label asp-for="CalculaExtras" class="form-check-label">Se le calculan horas extras</label></div>
+                <div class="form-check"><input asp-for="SabadoIngles" class="form-check-input" /><label asp-for="SabadoIngles" class="form-check-label">Sábado inglés</label></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bloque">
+        <h2 class="h5">Legajo y relojes</h2>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label asp-for="Legajo" class="form-label">Legajo</label>
+                <input asp-for="Legajo" class="form-control form-control-lg" inputmode="numeric" autocomplete="off" />
+                <div class="form-text">Se enrola en el reloj con este número, sin los ceros de adelante. Sugerido: <strong>@EmpleadoAltaModel.FormatoLegajo(Model.NumeroSugerido)</strong>, el siguiente libre.</div>
+                <span asp-validation-for="Legajo" class="text-danger small"></span>
+            </div>
+            <div class="col-md-8">
+                <div class="form-label">Relojes donde va a fichar</div>
+                <div class="row row-cols-2 row-cols-lg-3 g-1">
+                    @foreach (var r in Model.RelojesActivos)
+                    {
+                        <div class="col"><div class="form-check">
+                            <input type="checkbox" name="Relojes" value="@r.Id" id="rel@(r.Id)" class="form-check-input" checked="@Model.Relojes.Contains(r.Id)" />
+                            <label for="rel@(r.Id)" class="form-check-label">@r.Nombre</label>
+                        </div></div>
+                    }
+                </div>
+                <div class="form-text" id="altaSugerencia">Al elegir el sector se marcan los relojes que más usa. Hay que enrolarlo en cada reloj que se marque.</div>
+                <div class="form-check mt-2">
+                    <input asp-for="NoFicha" class="form-check-input" id="altaNoFicha" />
+                    <label for="altaNoFicha" class="form-check-label"><strong>No ficha</strong> (no usa reloj: administración, viajantes…). No se le controla la asistencia.</label>
+                </div>
+                <span asp-validation-for="Relojes" class="text-danger small"></span>
+            </div>
+        </div>
+    </div>
+
+    <button class="btn btn-primary btn-lg">Dar de alta</button>
+</form>
+
+@section Scripts {
+<script>
+    (function () {
+        // Lector de DNI: escribe el codigo como un teclado y termina con Enter. Se interpreta en el servidor.
+        var form = document.getElementById('altaForm');
+        var estado = document.getElementById('altaDniEstado');
+        var ayuda = estado.textContent;
+        function pareceDni(t) { return (t.match(/[@@"]/g) || []).length >= 5; }
+        function poner(id, v) { if (v) document.getElementById(id).value = v; }
+        function leerDni(campo) {
+            var codigo = campo.value;
+            campo.value = '';
+            var datos = new FormData();
+            datos.append('codigo', codigo);
+            datos.append('__RequestVerificationToken', form.querySelector('input[name=__RequestVerificationToken]').value);
+            estado.className = 'form-text'; estado.textContent = 'Leyendo…';
+            fetch('?handler=Dni', { method: 'POST', body: datos }).then(function (r) { return r.json(); }).then(function (d) {
+                if (d.error) { estado.className = 'form-text text-danger'; estado.textContent = d.error; return; }
+                poner('Apellido', d.apellido); poner('Nombre', d.nombre); poner('Documento', d.documento);
+                poner('Cuil', d.cuil); poner('Sexo', d.sexo); poner('FechaNacimiento', d.nacimiento);
+                estado.className = d.aviso ? 'form-text text-danger fw-semibold' : 'form-text text-success';
+                estado.textContent = d.aviso || ('Listo: se cargaron los datos de ' + d.apellido + ', ' + d.nombre + '. Revisalos y seguí con el trabajo.');
+                document.getElementById('altaDni').value = '';
+            }).catch(function () { estado.className = 'form-text text-danger'; estado.textContent = 'No se pudo leer el DNI. Probá de nuevo.'; });
+        }
+        // El Enter del lector no tiene que enviar el formulario, en el campo que sea que haya quedado el cursor.
+        form.addEventListener('keydown', function (ev) {
+            var t = ev.target;
+            if (ev.key === 'Enter' && t.tagName === 'INPUT' && (t.id === 'altaDni' || pareceDni(t.value))) {
+                ev.preventDefault();
+                if (pareceDni(t.value)) leerDni(t);
+            }
+        });
+        document.getElementById('altaDni').addEventListener('input', function () { if (!this.value) { estado.className = 'form-text'; estado.textContent = ayuda; } });
+
+        var porSector = @Html.Raw(Model.RelojesPorSector);
+        var mod = document.getElementById('altaModalidad');
+        function contrato() {
+            var m = mod.value;
+            document.getElementById('altaFinCol').hidden = m === 'indeterminado';
+            document.getElementById('altaFinAyuda').hidden = m !== 'prueba';
+            document.getElementById('altaMotivoCol').hidden = m !== 'eventual';
+        }
+        mod.addEventListener('change', contrato); contrato();
+        var sector = document.getElementById('altaSector');
+        var tocados = false;
+        document.querySelectorAll('input[name=Relojes]').forEach(function (c) { c.addEventListener('change', function () { tocados = true; }); });
+        sector.addEventListener('change', function () {
+            if (tocados) return; // si ya los eligio a mano, no se cambian
+            var sugeridos = (porSector[sector.value] || []).map(String);
+            document.querySelectorAll('input[name=Relojes]').forEach(function (c) { c.checked = sugeridos.indexOf(c.value) >= 0; });
+        });
+    })();
+</script>
+}

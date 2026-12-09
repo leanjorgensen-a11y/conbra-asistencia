@@ -1,0 +1,7 @@
+@model (string Icono, string Titulo, string? Texto)
+@* Pantalla vacia: cuando una lista no tiene nada que mostrar. *@
+<div class="vacio-estado">
+    <div class="vacio-icono"><partial name="_Icono" model="@Model.Icono" /></div>
+    <div class="vacio-titulo">@Model.Titulo</div>
+    @if (Model.Texto != null) { <div class="vacio-texto">@Model.Texto</div> }
+</div>

@@ -1,0 +1,1034 @@
+@page "{id:int}"
+@model EmpleadoModel
+@{
+    var e = Model.Empleado;
+    ViewData["Title"] = $"{e.Apellido}, {e.Nombre}";
+    var anterior = Model.Desde.AddMonths(-1).ToString("yyyy-MM");
+    var siguiente = Model.Desde.AddMonths(1);
+    var hoy = DateOnly.FromDateTime(DateTime.Today);
+    int total = Model.Dias.Where(d => d.Dia != null).Sum(d => d.Dia!.MinutosTrabajados);
+    int revisar = Model.Dias.Count(d => d.EsProblema);
+    var horario = Model.HistorialHorarios.FirstOrDefault(x => x.VigenteHasta == null)?.Horario?.Descripcion
+        ?? Model.Dias.LastOrDefault(d => d.Horario != null)?.Horario;
+    // Antigüedad "3 años y 2 meses" desde una fecha hasta hoy (o hasta la baja).
+    string Antiguedad(DateOnly desde)
+    {
+        var hasta = !e.Activo && e.FechaBaja is DateOnly fb ? fb : hoy;
+        int meses = (hasta.Year - desde.Year) * 12 + hasta.Month - desde.Month - (hasta.Day < desde.Day ? 1 : 0);
+        if (meses < 0) return "todavía no ingresó";
+        int a = meses / 12, m = meses % 12;
+        var partes = new List<string>();
+        if (a > 0) partes.Add(a == 1 ? "1 año" : $"{a} años");
+        if (m > 0 || a == 0) partes.Add(m == 1 ? "1 mes" : $"{m} meses");
+        return string.Join(" y ", partes);
+    }
+    int? edad = null;
+    if (e.FechaNacimiento is DateOnly nac) edad = hoy.Year - nac.Year - (hoy < nac.AddYears(hoy.Year - nac.Year) ? 1 : 0);
+    var sexos = new Dictionary<string, string> { ["F"] = "Femenino", ["M"] = "Masculino", ["X"] = "No binario" };
+    var domicilio = string.Join(", ", new[] { e.Domicilio, e.Localidad, e.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    if (domicilio != "" && e.CodigoPostal != null) domicilio += $" ({e.CodigoPostal})";
+    // Datos del legajo que faltan cargar: se marcan en su renglon y se nombran en el aviso del pie.
+    var faltantes = new (string Nombre, bool Falta)[]
+    {
+        ("Asignación", e.AsignacionId == null), ("Ingreso", e.FechaIngreso == null), ("Documento", e.Documento == null),
+        ("CUIL", e.Cuil == null), ("Nacimiento", e.FechaNacimiento == null), ("Domicilio", domicilio == ""), ("Teléfono", e.Telefono == null),
+    }.Where(x => x.Falta).Select(x => x.Nombre).ToList();
+    int faltan = faltantes.Count;
+    void Dato(string nombre)
+    {
+        if (Model.PuedeCorregir && faltantes.Contains(nombre))
+        {
+            <dt class="dato-falta" title="Falta cargar este dato">@nombre <svg class="icono" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="falta cargar"><path d="M12 8v4M12 16h.01M12 21a9 9 0 100-18 9 9 0 000 18z" /></svg></dt>
+        }
+        else
+        {
+            <dt>@nombre</dt>
+        }
+    }
+}
+<a asp-page="/Empleados" class="volver no-imprimir" data-volver>&larr; Volver a empleados</a>
+<div class="bloque ficha">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div class="d-flex align-items-center gap-3">
+        <div class="ficha-foto no-imprimir @(e.FotoActualizada != null ? "con-foto" : "")">
+            @if (e.FotoActualizada != null)
+            {
+                <span class="foto-agrandable" data-foto-grande="@Avatar.DeEmpleado(e).Url" data-foto-titulo="@e.Apellido, @e.Nombre · legajo @e.Legajo" title="Doble clic para agrandar">
+                    <partial name="_Avatar" model="@Avatar.DeEmpleado(e)" />
+                </span>
+            }
+            else
+            {
+                <partial name="_Avatar" model="@Avatar.DeEmpleado(e)" />
+            }
+            @if (Model.PuedeCorregir)
+            {
+                <form method="post" asp-page-handler="Foto" asp-route-mes="@Model.Mes" enctype="multipart/form-data" class="dropdown" data-foto-form data-foto-titulo="@e.Apellido, @e.Nombre">
+                    <button type="button" class="ficha-foto-camara" data-bs-toggle="dropdown" aria-expanded="false" title="@(e.FotoActualizada == null ? "Sacar o subir una foto" : "Cambiar la foto")">
+                        <partial name="_Icono" model="@("camara")" />
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li><button type="button" class="dropdown-item" data-foto-camara>Tomar foto con la cámara</button></li>
+                        <li><button type="button" class="dropdown-item" data-foto-archivo>Subir una foto guardada</button></li>
+                    </ul>
+                    <input type="file" name="foto" class="d-none" />
+                    @* En el celular o la tablet abre la camara del equipo (anda tambien sin HTTPS); la camara en vivo de la PC necesita HTTPS. *@
+                    <input type="file" accept="image/*" capture="environment" class="d-none" data-foto-captura aria-label="Tomar foto" />
+                    <input type="file" accept="@Fotos.Aceptadas" class="d-none" data-foto-elegir aria-label="Subir una foto" />
+                </form>
+            }
+        </div>
+        <div>
+            <div class="titulo-pagina mb-1">@e.Apellido, @e.Nombre</div>
+            <div class="d-flex flex-wrap align-items-center gap-2 ayuda">
+                <span>Legajo <strong class="text-body">@e.Legajo</strong></span><span>·</span><span>@(e.Seccion?.Descripcion ?? "Sin sector")</span>
+                @if (e.Puesto != null) { <span>·</span><span>@e.Puesto</span> }
+                @if (e.Activo) { <span class="estado ok ms-1">Activo</span> } else { <span class="estado problema ms-1">Dado de baja</span> }
+                @if (e.NoFicha) { <span class="estado info" title="No usa reloj: no se le controla la asistencia">No ficha</span> }
+                @if (Model.Bloqueo?.Vigente(hoy) == true || (Model.Suspension is { } su && su.Desde <= hoy)) { <span class="estado problema">Bloqueada en los relojes</span> }
+                @if (Model.Lactancia is { } la && la.Desde <= hoy) { <span class="estado info" title="Debe @la.MinutosPorJornada min menos por cada 8 h de jornada">Lactancia hasta el @la.Hasta.ToString("dd/MM/yyyy")</span> }
+            </div>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 acciones-ficha no-imprimir">
+        @if (Model.PuedeNovedades || Model.PuedeCorregir)
+        {
+            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-carga-dia data-empleado="@e.Id" data-nombre="@e.Apellido, @e.Nombre" data-fecha="@hoy.ToString("yyyy-MM-dd")" data-mes="@Model.Mes" data-pestana="@(Model.PuedeNovedades ? "novedad" : "fichada")"><partial name="_Icono" model="@("calendario")" /> Cargar novedad, fichada o salida</button>
+        }
+        @if (Model.PuedeCorregir)
+        {
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#datosEmpleado">Editar datos</button>
+            <a asp-page="/Vacaciones/Ficha" asp-route-id="@e.Id" class="btn btn-outline-primary">Vacaciones</a>
+            <a asp-page="/Contratos/Ficha" asp-route-id="@e.Id" class="btn btn-outline-primary">Contrato</a>
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Más</button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#cambiarHorario">Cambiar horario</button></li>
+                    <li><a asp-page="/Enrolamiento" asp-route-id="@e.Id" class="dropdown-item">Relojes y enrolamiento</a></li>
+                    <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#tarjeta">@(Model.Tarjeta == null ? "Entregar tarjeta" : "Cambiar o quitar la tarjeta")</button></li>
+                    <li><a asp-page="/Sanciones/Ficha" asp-route-id="@e.Id" class="dropdown-item">Sanciones</a></li>
+                    @if (e.FotoActualizada != null)
+                    {
+                        <li>
+                            <form method="post" asp-page-handler="QuitarFoto" asp-route-mes="@Model.Mes" onsubmit="return confirm('¿Quitar la foto?')">
+                                <button class="dropdown-item">Quitar la foto</button>
+                            </form>
+                        </li>
+                    }
+                    <li>
+                        <form method="post" asp-page-handler="NoFicha" asp-route-mes="@Model.Mes" onsubmit="return confirm('@(e.NoFicha ? "¿Vuelve a fichar? El fichero le va a controlar la asistencia." : "¿Marcar que no ficha? Deja de figurar como ausente y sale de los controles de asistencia.")')">
+                            <input type="hidden" name="noFicha" value="@(e.NoFicha ? "false" : "true")" />
+                            <button class="dropdown-item">@(e.NoFicha ? "Vuelve a fichar" : "Marcar que no ficha")</button>
+                        </form>
+                    </li>
+                    <li><hr class="dropdown-divider" /></li>
+                    @if (e.Activo)
+                    {
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#cambiarSector">Cambiar de sector</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#trasladar">Trasladar a otra asignación</button></li>
+                        @if (Model.Lactancia == null)
+                        {
+                            <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#lactancia">Lactancia</button></li>
+                        }
+                        else
+                        {
+                            <li>
+                                <form method="post" asp-page-handler="AnularLactancia" asp-route-mes="@Model.Mes" onsubmit="return confirm('¿Anular la lactancia? Esos días vuelven a su jornada completa.')">
+                                    <input type="hidden" name="reduccionId" value="@Model.Lactancia.Id" />
+                                    <button class="dropdown-item">Anular la lactancia</button>
+                                </form>
+                            </li>
+                        }
+                        @if (Model.Bloqueo == null)
+                        {
+                            <li><button type="button" class="dropdown-item" data-bs-toggle="collapse" data-bs-target="#bloquear">Bloquear en los relojes</button></li>
+                        }
+                        else
+                        {
+                            <li>
+                                <form method="post" asp-page-handler="Desbloquear" asp-route-mes="@Model.Mes" onsubmit="return confirm('¿Levantar el bloqueo? Vuelve a poder fichar.')">
+                                    <button class="dropdown-item">Levantar el bloqueo</button>
+                                </form>
+                            </li>
+                        }
+                        <li><button type="button" class="dropdown-item text-danger" data-bs-toggle="collapse" data-bs-target="#darDeBaja">Dar de baja</button></li>
+                    }
+                    else
+                    {
+                        <li>
+                            <form method="post" asp-page-handler="Reactivar" asp-route-mes="@Model.Mes" onsubmit="return confirm('¿Volver a activar a esta persona?')">
+                                <button class="dropdown-item">Volver a activar</button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+  </div>
+  <div class="row g-4 ficha-datos no-imprimir">
+    <div class="col-lg-4">
+        <h2 class="ficha-titulo">Laboral</h2>
+        <dl>
+            @{ Dato("Asignación"); }
+            <dd>
+                @if (e.Asignacion != null) { @e.Asignacion.Nombre } else { <span class="vacio">sin asignar</span> }
+                @{ var periodos = Model.HistorialAsignaciones; }
+                @if (periodos.Count > 1)
+                {
+                    <span class="ayuda">desde @periodos[0].Desde.ToString("dd/MM/yyyy")</span>
+                    @foreach (var pa in periodos.Skip(1))
+                    {
+                        <div class="ayuda small">antes: @pa.Asignacion?.Nombre@(pa.Desde > EmpleadoAsignacion.Siempre ? $" del {pa.Desde:dd/MM/yyyy}" : "") hasta el @pa.Hasta?.ToString("dd/MM/yyyy")</div>
+                    }
+                }
+            </dd>
+            <dt>Sector</dt>
+            <dd>
+                @(e.Seccion?.Descripcion ?? "sin sector")
+                @{ var sectores = Model.HistorialSectores; }
+                @if (sectores.Count > 1)
+                {
+                    <span class="ayuda">desde @sectores[0].Desde.ToString("dd/MM/yyyy")</span>
+                    @foreach (var ps in sectores.Skip(1))
+                    {
+                        <div class="ayuda small" title="@ps.Observacion">antes: @ps.Seccion?.Descripcion@(ps.Desde > EmpleadoAsignacion.Siempre ? $" del {ps.Desde:dd/MM/yyyy}" : "") hasta el @ps.Hasta?.ToString("dd/MM/yyyy")</div>
+                    }
+                }
+            </dd>
+            @{ Dato("Ingreso"); }
+            <dd>
+                @if (e.FechaIngreso is DateOnly fi) { @fi.ToString("dd/MM/yyyy") <span class="ayuda">· @Antiguedad(fi)</span> }
+                else { <span class="vacio">sin cargar</span> if (e.FechaAlta is DateOnly fa) { <span class="ayuda">(alta en Cronos @fa.ToString("dd/MM/yyyy"))</span> } }
+            </dd>
+            @if (e.FechaReconocida is DateOnly fr)
+            {
+                <dt>Antigüedad reconocida</dt><dd>@fr.ToString("dd/MM/yyyy") <span class="ayuda">· @Antiguedad(fr)</span></dd>
+            }
+            @if (!e.Activo)
+            {
+                <dt>Baja</dt><dd>@(e.FechaBaja?.ToString("dd/MM/yyyy") ?? "—")@(e.MotivoBaja != null ? $" · {e.MotivoBaja}" : "")</dd>
+            }
+            <dt>Horario</dt><dd>@(horario ?? "sin horario asignado")
+                <div class="ayuda">@(e.CalculaExtras ? "Se le calculan extras" : "Sin horas extras")@(e.SabadoIngles ? " · sábado inglés" : "")</div></dd>
+            <dt>Contrato</dt>
+            <dd>
+                @if (Model.ContratoVigente is FilaContrato fc)
+                {
+                    <a asp-page="/Contratos/Ficha" asp-route-id="@e.Id">@ModalidadContrato.Nombres.GetValueOrDefault(fc.Contrato.Modalidad, fc.Contrato.Modalidad)</a>
+                    @if (fc.Fin is DateOnly ff) { <span class="ayuda">hasta @ff.ToString("dd/MM/yyyy")</span> }
+                    <span class="estado @fc.Estado.Tono ms-1">@fc.Estado.Texto</span>
+                }
+                else { <span class="vacio">sin contrato cargado</span> }
+            </dd>
+            <dt>Vacaciones</dt>
+            <dd>
+                @if (Model.VacacionesDisponibles is int vd) { <a asp-page="/Vacaciones/Ficha" asp-route-id="@e.Id">@vd @(vd == 1 ? "día disponible" : "días disponibles")</a> }
+                else { <span class="vacio">sin saldos</span> }
+            </dd>
+            @if (Model.PuedeCorregir)
+            {
+                int totalSanciones = Model.SancionesUltimoAnio.Values.Sum();
+                <dt>Sanciones</dt>
+                <dd>
+                    <a asp-page="/Sanciones/Ficha" asp-route-id="@e.Id">@(totalSanciones == 0 ? "ninguna en el último año" : string.Join(", ", Model.SancionesUltimoAnio.Select(x => $"{x.Value} {TipoSancion.Nombres[x.Key].ToLowerInvariant()}")) + " en el último año")</a>
+                    @if (Model.SancionesSinFirma > 0) { <span class="estado atencion ms-1">@Model.SancionesSinFirma sin firmar</span> }
+                </dd>
+            }
+            <dt>Relojes</dt>
+            <dd>
+                @if (e.NoFicha) { <span class="ayuda">no ficha</span> }
+                else if (Model.Relojes.Count == 0) { <span class="vacio">sin enrolar en Asis</span> <span class="ayuda">· n.º @e.NumeroReloj</span> }
+                else
+                {
+                    @foreach (var r in Model.Relojes) { <span class="me-2 text-nowrap">@r.Reloj?.Nombre @if (r.EnroladoEn == null) { <span class="estado atencion">pendiente</span> }</span> }
+                }
+                @if (!e.NoFicha) { <div class="mt-1"><partial name="_Metodos" model="@((IReadOnlySet<string>)Model.Metodos)" /></div> }
+            </dd>
+        </dl>
+    </div>
+    <div class="col-lg-4">
+        <h2 class="ficha-titulo">Personal</h2>
+        <dl>
+            @{ Dato("Documento"); }<dd>@if (e.Documento != null) { @e.Documento } else { <span class="vacio">sin cargar</span> }</dd>
+            @{ Dato("CUIL"); }<dd>@if (e.Cuil != null) { @e.Cuil } else { <span class="vacio">sin cargar</span> }</dd>
+            @{ Dato("Nacimiento"); }<dd>@if (e.FechaNacimiento is DateOnly fn) { @fn.ToString("dd/MM/yyyy") <span class="ayuda">· @edad años</span> } else { <span class="vacio">sin cargar</span> }</dd>
+            <dt>Sexo</dt><dd>@(e.Sexo != null ? sexos.GetValueOrDefault(e.Sexo, e.Sexo) : "—")</dd>
+            <dt>Estado civil</dt><dd>@(e.EstadoCivil ?? "—")</dd>
+            <dt>Nacionalidad</dt><dd>@(e.Nacionalidad ?? "—")</dd>
+            <dt>Obra social</dt><dd>@(e.ObraSocial ?? "—")</dd>
+        </dl>
+    </div>
+    <div class="col-lg-4">
+        <h2 class="ficha-titulo">Contacto</h2>
+        <dl>
+            @{ Dato("Domicilio"); }<dd>@if (domicilio != "") { @domicilio } else { <span class="vacio">sin cargar</span> }</dd>
+            @{ Dato("Teléfono"); }<dd>@if (e.Telefono != null) { <a href="tel:@e.Telefono">@e.Telefono</a> } else { <span class="vacio">sin cargar</span> }</dd>
+            <dt>Mail</dt><dd>@if (e.Mail != null) { <a href="mailto:@e.Mail">@e.Mail</a> } else { <text>—</text> }</dd>
+            <dt>Emergencia</dt>
+            <dd>@if (e.ContactoEmergencia != null || e.TelefonoEmergencia != null) { @e.ContactoEmergencia if (e.TelefonoEmergencia != null) { <text> · </text><a href="tel:@e.TelefonoEmergencia">@e.TelefonoEmergencia</a> } } else { <text>—</text> }</dd>
+        </dl>
+        @if (e.NotasLegajo != null) { <div class="ficha-notas">@e.NotasLegajo</div> }
+    </div>
+  </div>
+  @if (faltan > 0 && Model.PuedeCorregir)
+  {
+      <div class="ficha-faltan no-imprimir"><partial name="_Icono" model="@("falta")" /> @(faltan == 1 ? "Falta cargar" : $"Faltan cargar {faltan} datos:") <strong>@string.Join(", ", faltantes.Select(x => x == "CUIL" ? x : x.ToLowerInvariant())).</strong> <a href="#datosEmpleado" data-bs-toggle="collapse" role="button">Completarlos</a></div>
+  }
+</div>
+@if (!e.Activo && e.EstadoCambiadoPor != null)
+{
+    <div class="alert alert-secondary">Dada de baja desde el @e.FechaBaja?.ToString("dd/MM/yyyy") por @e.EstadoCambiadoPor@(e.MotivoBaja != null ? $": {e.MotivoBaja}" : "").</div>
+}
+@if (Model.Bloqueo != null || Model.Suspension != null)
+{
+    var b = Model.Bloqueo;
+    var s = Model.Suspension;
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div>
+            @if (b != null)
+            {
+                <div><strong>@(b.Vigente(hoy) ? "Bloqueada en los relojes" : $"Se bloquea en los relojes desde el {b.Desde:dd/MM/yyyy}")</strong>
+                    @(b.Hasta is DateOnly bh ? $"hasta el {bh:dd/MM/yyyy} inclusive" : "hasta que se levante el bloqueo"): @b.Motivo.
+                    <span class="ayuda small">Cargado por @b.CreadoPor el @b.CreadoEn.ToString("dd/MM HH:mm").</span></div>
+            }
+            @if (s != null)
+            {
+                <div><strong>@(s.Desde <= hoy ? "Suspendida" : $"Suspendida desde el {s.Desde:dd/MM/yyyy}")</strong> hasta el @s.Hasta?.ToString("dd/MM/yyyy") (@TipoSancion.Nombres.GetValueOrDefault(s.Tipo, s.Tipo): @s.Motivo).
+                    Mientras dure, no puede fichar. <a asp-page="/Sanciones/Ficha" asp-route-id="@e.Id">Ver la sanción</a></div>
+            }
+            @if (Model.EstadoRelojes.Count == 0)
+            {
+                <div class="ayuda small mt-1">Según la última lectura de los relojes, no está enrolada en ninguno.</div>
+            }
+            else
+            {
+                <div class="ayuda small mt-1">
+                    @foreach (var (reloj, en) in Model.EstadoRelojes)
+                    {
+                        <span class="me-3">@reloj: @(en is DateTime d ? $"bloqueada desde el {d:dd/MM HH:mm}" : "todavía puede fichar")</span>
+                    }
+                </div>
+            }
+        </div>
+        @if (Model.PuedeCorregir && b != null)
+        {
+            <form method="post" asp-page-handler="Desbloquear" asp-route-mes="@Model.Mes" onsubmit="return confirm('¿Levantar el bloqueo? Vuelve a poder fichar.')">
+                <button class="btn btn-outline-secondary btn-sm">Levantar el bloqueo</button>
+            </form>
+        }
+    </div>
+}
+@if (Model.PedidosTarjeta.Count > 0 && Model.PedidosTarjeta.Any(p => p.GrabadaEn == null || p.GrabadaEn > DateTime.Now.AddDays(-2)))
+{
+    <div class="alert @(Model.PedidosTarjeta.Any(p => p.GrabadaEn == null && p.IntentoEn != null) ? "alert-warning" : "alert-info")">
+        <strong>Tarjeta en los relojes:</strong>
+        @foreach (var p in Model.PedidosTarjeta)
+        {
+            <div class="small">@p.Reloj!.Nombre: @(p.Tarjeta == 0 ? "quitar la tarjeta" : Asistencia.Datos.Calculo.Tarjetas.Texto((uint)p.Tarjeta)) ·
+                @if (p.GrabadaEn is DateTime g) { <span class="text-success">listo el @g.ToString("dd/MM HH:mm")</span> }
+                else if (p.IntentoEn != null) { <span class="text-danger">@p.Resultado</span> }
+                else { <span>pendiente (se graba en el próximo minuto)</span> }
+            </div>
+        }
+    </div>
+}
+@if (Model.PuedeCorregir && Model.RelojesTarjeta.Count > 0)
+{
+    <div class="collapse" id="tarjeta">
+        <div class="bloque">
+            <h2 class="h5">@(Model.Tarjeta == null ? "Entregar tarjeta" : "Cambiar o quitar la tarjeta")</h2>
+            <p class="ayuda">
+                @if (Model.Tarjeta is uint t) { <text>Tarjeta actual: <strong>@Asistencia.Datos.Calculo.Tarjetas.Texto(t)</strong>. </text> }
+                else { <text>No tiene tarjeta cargada en Asis. </text> }
+                Escribí el número impreso en la tarjeta nueva (el largo, 0002460100, o el corto, 037,35268). Se graba en los relojes marcados;
+                la anterior deja de funcionar. Si no está en un reloj, se la da de alta ahí con la tarjeta (la cara o la huella se enrolan en el reloj).
+            </p>
+            <form method="post" asp-page-handler="Tarjeta" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-md-4"><label class="form-label" for="taNumero">Número de la tarjeta nueva</label>
+                    <input name="numero" id="taNumero" inputmode="numeric" autocomplete="off" placeholder="0002460100 o 037,35268" class="form-control" /></div>
+                <div class="col-md-8">
+                    <div class="form-label">Relojes</div>
+                    <div class="d-flex flex-wrap gap-3">
+                        @foreach (var (id, nombre, marcado) in Model.RelojesTarjeta)
+                        {
+                            <div class="form-check"><input type="checkbox" name="relojes" value="@id" id="taR@(id)" class="form-check-input" checked="@marcado" />
+                                <label for="taR@(id)" class="form-check-label">@nombre</label></div>
+                        }
+                    </div>
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" onclick="if (!document.getElementById('taNumero').value.trim()) { alert('Escribí el número de la tarjeta nueva.'); return false; }">Grabar la tarjeta</button>
+                    @if (Model.Tarjeta != null)
+                    {
+                        <button class="btn btn-outline-danger" name="quitar" value="true" onclick="return confirm('¿Quitarle la tarjeta en los relojes marcados? Deja de poder fichar con ella.')">Quitar la tarjeta (perdida o devuelta)</button>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.PuedeCorregir && e.Activo && Model.Lactancia == null)
+{
+    <div class="collapse" id="lactancia">
+        <div class="bloque">
+            <h2 class="h5">Lactancia</h2>
+            <p class="ayuda">Mientras dure, cada día debe @Model.LactanciaMinutos min menos por cada 8 horas de jornada (en 8 h, @(8 * 60 - Model.LactanciaMinutos) min; en 4 h, la mitad de la reducción).
+                Lo que trabaje de más va como extra. En un horario fijo se toma como que sale antes. No es una novedad: se le pueden cargar otras en el mismo período (vacaciones, certificados).</p>
+            @{ var finLactancia = hoy.AddMonths(Model.LactanciaMeses).AddDays(-1); }
+            <form method="post" asp-page-handler="Lactancia" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="laDesde">Desde</label><input type="date" name="desde" id="laDesde" required value="@hoy.ToString("yyyy-MM-dd")" class="form-control"
+                    onchange="var d = new Date(this.value + 'T00:00'); if (!isNaN(d)) { d.setMonth(d.getMonth() + @Model.LactanciaMeses); d.setDate(d.getDate() - 1); document.getElementById('laHasta').value = d.toISOString().slice(0, 10); }" /></div>
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="laHasta">Hasta</label><input type="date" name="hasta" id="laHasta" required value="@finLactancia.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-md-5"><label class="form-label" for="laObs">Observación <span class="ayuda fw-normal">(opcional)</span></label><input name="observacion" id="laObs" maxlength="300" placeholder="Ej.: nacimiento el 20/10/2026" class="form-control" /></div>
+                <div class="col-md-3"><button class="btn btn-primary w-100">Cargar lactancia</button></div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.PuedeCorregir && e.Activo && Model.Bloqueo == null)
+{
+    <div class="collapse" id="bloquear">
+        <div class="bloque">
+            <h2 class="h5">Bloquear en los relojes</h2>
+            <p class="ayuda">Se le inhabilitan la cara, la huella y la tarjeta en todos los relojes donde está enrolada, entre esas fechas (inclusive).
+                Sin fecha "hasta", queda bloqueada hasta que levantes el bloqueo. No hace falta volver a enrolarla: al terminar vuelve a fichar sola.
+                Las suspensiones cargadas en Sanciones la bloquean solas durante sus días.</p>
+            <form method="post" asp-page-handler="Bloquear" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="blDesde">Desde</label><input type="date" name="desde" id="blDesde" required value="@hoy.ToString("yyyy-MM-dd")" min="@hoy.ToString("yyyy-MM-dd")" onchange="document.getElementById('blHasta').min = this.value" class="form-control" /></div>
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="blHasta">Hasta <span class="ayuda fw-normal">(opcional)</span></label><input type="date" name="hasta" id="blHasta" min="@hoy.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-md-5"><label class="form-label" for="blMotivo">Motivo</label><input name="motivo" id="blMotivo" required maxlength="200" placeholder="Ej.: sanción del 19/10" class="form-control" /></div>
+                <div class="col-md-3"><button class="btn btn-danger w-100" onclick="return confirm('¿Bloquear a esta persona en los relojes?')">Bloquear</button></div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.PuedeCorregir && e.Activo)
+{
+    <div class="collapse" id="trasladar">
+        <div class="bloque">
+            <h2 class="h5">Trasladar a otra asignación</h2>
+            <p class="ayuda">Por ejemplo, de Central a una sucursal. Desde esa fecha pasa a la nueva asignación, con su sector y su horario.
+                Sus fichadas anteriores siguen siendo suyas. Si solo hay que corregir una asignación mal cargada, usá "Editar datos".</p>
+            <form method="post" asp-page-handler="Trasladar" asp-route-mes="@Model.Mes" class="row g-3 align-items-end" id="formTraslado">
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="trDesde">Desde</label><input type="date" name="desde" id="trDesde" required value="@hoy.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label" for="trAsignacion">A</label>
+                    <select name="asignacionId" id="trAsignacion" required class="form-select">
+                        <option value="">Elegí…</option>
+                        @foreach (var a in Model.Asignaciones.Where(a => a.Activa && a.Id != e.AsignacionId)) { <option value="@a.Id">@a.Nombre</option> }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-md-4">
+                    <label class="form-label" for="trSector">Sector</label>
+                    <select name="seccionId" id="trSector" class="form-select">
+                        <option value="">Mantener @(e.Seccion?.Descripcion ?? "el actual")</option>
+                        @foreach (var s in Model.Secciones) { <option value="@s.Id" data-asignacion="@s.AsignacionId" data-horario="@s.HorarioId">@s.Descripcion</option> }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label" for="trHorario">Horario</label>
+                    <select name="horarioId" id="trHorario" class="form-select">
+                        <option value="">El del sector (o mantener)</option>
+                        @foreach (var h in Model.HorariosTraslado) { <option value="@h.Id" data-asignacion="@h.AsignacionId">@h.Descripcion</option> }
+                    </select>
+                </div>
+                <div class="col-md-9"><label class="form-label" for="trObs">Observación</label><input name="observacion" id="trObs" maxlength="200" placeholder="Opcional. Ej.: pasa a la sucursal de Córdoba" class="form-control" /></div>
+                <div class="col-md-3"><button class="btn btn-primary w-100">Trasladar</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="collapse" id="cambiarSector">
+        <div class="bloque">
+            <h2 class="h5">Cambiar de sector</h2>
+            <p class="ayuda">Desde esa fecha pasa al sector nuevo y queda en su historial por dónde fue pasando. Si el sector estaba mal cargado, corregilo en "Editar datos".</p>
+            <form method="post" asp-page-handler="CambiarSector" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-sm-6 col-md-2"><label class="form-label" for="csDesde">Desde</label><input type="date" name="desde" id="csDesde" required value="@hoy.ToString("yyyy-MM-dd")" max="@hoy.AddDays(60).ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-sm-6 col-md-4">
+                    <label class="form-label" for="csSector">Sector nuevo</label>
+                    <select name="seccionId" id="csSector" required class="form-select">
+                        <option value="">Elegí…</option>
+                        @foreach (var s in Model.Secciones.Where(s => s.Id != e.SeccionId && (s.AsignacionId == null || s.AsignacionId == e.AsignacionId)))
+                        {
+                            <option value="@s.Id" data-horario="@(Model.Horarios.Concat(Model.HorariosTraslado).FirstOrDefault(h => h.Id == s.HorarioId)?.Descripcion)">@s.Descripcion</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-6" id="csConHorario" hidden>
+                    <div class="form-check"><input type="checkbox" name="cambiarHorario" value="true" id="csHorario" class="form-check-input" checked />
+                        <label for="csHorario" class="form-check-label">Pasar también al horario del sector: <strong id="csHorarioNombre"></strong></label></div>
+                </div>
+                <div class="col-md-9"><label class="form-label" for="csObs">Observación</label><input name="observacion" id="csObs" maxlength="200" placeholder="Opcional. Ej.: pasa de Tejido a Depósito" class="form-control" /></div>
+                <div class="col-md-3"><button class="btn btn-primary w-100">Cambiar de sector</button></div>
+            </form>
+        </div>
+    </div>
+    <div class="collapse" id="darDeBaja">
+        <div class="bloque">
+            <h2 class="h5">Dar de baja</h2>
+            <p class="ayuda">Desde esa fecha deja de aparecer en las listas y no figura como ausente. Sus fichadas y su historial se conservan, y se puede volver a activar.</p>
+            <form method="post" asp-page-handler="DarDeBaja" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-sm-4 col-md-3"><label class="form-label" for="baFecha">Último día de trabajo</label><input type="date" name="fecha" id="baFecha" required max="@hoy.ToString("yyyy-MM-dd")" value="@hoy.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-sm-8 col-md-6"><label class="form-label" for="baMotivo">Motivo</label><input name="motivo" id="baMotivo" required maxlength="200" placeholder="Ej.: renuncia, fin de contrato" class="form-control" /></div>
+                <div class="col-md-3"><button class="btn btn-danger w-100">Dar de baja</button></div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.PuedeCorregir)
+{
+    var vigente = Model.HistorialHorarios.FirstOrDefault(x => x.VigenteHasta == null);
+    <div class="collapse" id="datosEmpleado">
+        <form method="post" asp-page-handler="Datos" asp-route-mes="@Model.Mes" class="bloque row g-3">
+            <div class="col-12"><h2 class="h5 mb-1">Datos del legajo</h2></div>
+                        <div class="col-md-3"><label class="form-label" for="dApellido">Apellido</label><input name="apellido" id="dApellido" value="@e.Apellido" maxlength="100" class="form-control" /></div>
+            <div class="col-md-3"><label class="form-label" for="dNombre">Nombre</label><input name="nombre" id="dNombre" value="@e.Nombre" maxlength="100" class="form-control" /></div>
+            <div class="col-md-2"><label class="form-label" for="dDoc">Documento</label><input name="documento" id="dDoc" value="@e.Documento" maxlength="20" class="form-control" inputmode="numeric" /></div>
+            <div class="col-md-2"><label class="form-label" for="dCuil">CUIL</label><input name="cuil" id="dCuil" value="@e.Cuil" maxlength="20" class="form-control" placeholder="20-12345678-9" /></div>
+            <div class="col-md-2">
+                <label class="form-label" for="dSector">Sector</label>
+                <select name="seccionId" id="dSector" class="form-select">
+                    <option value="">Sin sector</option>
+                    @foreach (var s in Model.Secciones) { <option value="@s.Id" selected="@(s.Id == e.SeccionId)">@s.Descripcion</option> }
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-3">
+                <label class="form-label" for="dAsignacion">Asignación</label>
+                <select name="asignacionId" id="dAsignacion" class="form-select">
+                    <option value="">Sin asignar</option>
+                    @foreach (var a in Model.Asignaciones) { <option value="@a.Id" selected="@(a.Id == e.AsignacionId)">@a.Nombre</option> }
+                </select>
+                <div class="form-text">Corrige la actual. Para un traslado: Más → Trasladar.</div>
+            </div>
+            <div class="col-12"><h3 class="ficha-titulo mt-2">Cálculo de horas</h3></div>
+            <div class="col-12 d-flex flex-wrap gap-4">
+                <div class="form-check"><input type="checkbox" name="calculaExtras" value="true" id="dExtras" class="form-check-input" checked="@e.CalculaExtras" /><input type="hidden" name="calculaExtras" value="false" /><label for="dExtras" class="form-check-label">Se le calculan horas extras</label></div>
+                <div class="form-check"><input type="checkbox" name="sabadoIngles" value="true" id="dSabado" class="form-check-input" checked="@e.SabadoIngles" /><input type="hidden" name="sabadoIngles" value="false" /><label for="dSabado" class="form-check-label">Sábado inglés (desde la hora configurada, todo al 100 %)</label></div>
+            </div>
+            <div class="col-12"><h3 class="ficha-titulo mt-2">Personal</h3></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dNac">Fecha de nacimiento</label><input type="date" name="legajo.FechaNacimiento" id="dNac" value="@e.FechaNacimiento?.ToString("yyyy-MM-dd")" class="form-control" /></div>
+            <div class="col-sm-6 col-md-3">
+                <label class="form-label" for="dSexo">Sexo</label>
+                <select name="legajo.Sexo" id="dSexo" class="form-select">
+                    <option value="">—</option>
+                    @foreach (var x in sexos) { <option value="@x.Key" selected="@(x.Key == e.Sexo)">@x.Value</option> }
+                </select>
+            </div>
+            <div class="col-sm-6 col-md-3">
+                <label class="form-label" for="dCivil">Estado civil</label>
+                <input name="legajo.EstadoCivil" id="dCivil" value="@e.EstadoCivil" maxlength="30" class="form-control" list="estadosCiviles" />
+                <datalist id="estadosCiviles"><option value="Soltero/a" /><option value="Casado/a" /><option value="Unión convivencial" /><option value="Divorciado/a" /><option value="Viudo/a" /></datalist>
+            </div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dNacio">Nacionalidad</label><input name="legajo.Nacionalidad" id="dNacio" value="@e.Nacionalidad" maxlength="40" class="form-control" placeholder="Argentina" /></div>
+            <div class="col-sm-6 col-md-4"><label class="form-label" for="dObra">Obra social</label><input name="legajo.ObraSocial" id="dObra" value="@e.ObraSocial" maxlength="80" class="form-control" /></div>
+            <div class="col-sm-6 col-md-4"><label class="form-label" for="dPuesto">Puesto o categoría</label><input name="legajo.Puesto" id="dPuesto" value="@e.Puesto" maxlength="80" class="form-control" /></div>
+            <div class="col-12"><h3 class="ficha-titulo mt-2">Contacto</h3></div>
+            <div class="col-md-6"><label class="form-label" for="dDom">Domicilio</label><input name="legajo.Domicilio" id="dDom" value="@e.Domicilio" maxlength="150" class="form-control" placeholder="Calle, número, piso y depto." /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dLoc">Localidad</label><input name="legajo.Localidad" id="dLoc" value="@e.Localidad" maxlength="80" class="form-control" /></div>
+            <div class="col-sm-4 col-md-2"><label class="form-label" for="dProv">Provincia</label><input name="legajo.Provincia" id="dProv" value="@e.Provincia" maxlength="60" class="form-control" /></div>
+            <div class="col-sm-2 col-md-1"><label class="form-label" for="dCp">CP</label><input name="legajo.CodigoPostal" id="dCp" value="@e.CodigoPostal" maxlength="10" class="form-control" /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dTel">Teléfono / celular</label><input type="tel" name="legajo.Telefono" id="dTel" value="@e.Telefono" maxlength="40" class="form-control" /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dMail">Mail</label><input type="email" name="legajo.Mail" id="dMail" value="@e.Mail" maxlength="120" class="form-control" /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dEmer">Contacto de emergencia</label><input name="legajo.ContactoEmergencia" id="dEmer" value="@e.ContactoEmergencia" maxlength="100" class="form-control" placeholder="Nombre y vínculo" /></div>
+            <div class="col-sm-6 col-md-3"><label class="form-label" for="dEmerTel">Teléfono de emergencia</label><input type="tel" name="legajo.TelefonoEmergencia" id="dEmerTel" value="@e.TelefonoEmergencia" maxlength="40" class="form-control" /></div>
+            <div class="col-12"><label class="form-label" for="dNotas">Notas</label><textarea name="legajo.NotasLegajo" id="dNotas" maxlength="1000" rows="2" class="form-control">@e.NotasLegajo</textarea></div>
+            <div class="col-12 text-end"><button type="button" class="btn btn-outline-secondary me-2" data-bs-toggle="collapse" data-bs-target="#datosEmpleado">Cancelar</button><button class="btn btn-primary">Guardar datos</button></div>
+        </form>
+    </div>
+    <div class="collapse" id="cambiarHorario">
+        <div class="bloque">
+            <h2 class="h5">Horario</h2>
+            <form method="post" asp-page-handler="CambiarHorario" asp-route-mes="@Model.Mes" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label" for="hoHorario">Nuevo horario</label>
+                    <select name="horarioId" id="hoHorario" required class="form-select">
+                        <option value="">Elegir…</option>
+                        @foreach (var h in Model.Horarios)
+                        {
+                            <option value="@h.Id" data-rotativo="@(h.Rotativo ? "1" : "0")" selected="@(h.Id == vigente?.HorarioId)">@h.Descripcion (@h.Codigo)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-sm-6 col-md-3"><label class="form-label" for="hoDesde">A partir del</label><input type="date" name="desde" id="hoDesde" required value="@hoy.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                <div class="col-sm-6 col-md-4" id="hoRotacion" hidden>
+                    <label class="form-label" for="hoInicio">Empieza el ciclo rotativo el</label>
+                    <input type="date" name="inicioRotacion" id="hoInicio" class="form-control" />
+                    <div class="form-text">El día en que hace la primera jornada del ciclo. Vacío: el mismo día del cambio.</div>
+                </div>
+                <div class="col-md-9"><label class="form-label" for="hoObs">Comentario (opcional)</label><input name="observacion" id="hoObs" maxlength="200" class="form-control" placeholder="Ej.: pasa al turno tarde" /></div>
+                <div class="col-md-3"><button class="btn btn-primary w-100">Guardar horario</button></div>
+            </form>
+            <p class="ayuda mt-2 mb-1">Los días anteriores a la fecha elegida siguen con el horario que tenían.</p>
+            @if (Model.HistorialHorarios.Count > 0)
+            {
+                <h3 class="h6 mt-3">Historial</h3>
+                <ul class="list-unstyled mb-0">
+                @for (int k = 0; k < Model.HistorialHorarios.Count; k++)
+                {
+                    var x = Model.HistorialHorarios[k];
+                    <li class="py-1">
+                        <strong>@x.Horario?.Descripcion</strong>
+                        @(x.VigenteHasta == null ? $"desde el {x.VigenteDesde:dd/MM/yyyy}" : $"del {x.VigenteDesde:dd/MM/yyyy} al {x.VigenteHasta:dd/MM/yyyy}")
+                        @if (x.InicioRotacion != null) { <text>· ciclo desde el @x.InicioRotacion.Value.ToString("dd/MM/yyyy")</text> }
+                        <span class="ayuda">(@(x.Usuario == null ? "de Cronos" : $"cargó {x.Usuario}")@(x.Observacion != null ? $": {x.Observacion}" : ""))</span>
+                        @if (k == 0 && x.Usuario != null && Model.HistorialHorarios.Count > 1)
+                        {
+                            <form method="post" asp-page-handler="DeshacerHorario" asp-route-mes="@Model.Mes" class="d-inline" onsubmit="return confirm('¿Deshacer este cambio y volver al horario anterior?')">
+                                <input type="hidden" name="asignacionId" value="@x.Id" />
+                                <button class="btn btn-link btn-sm p-0 ms-2">deshacer</button>
+                            </form>
+                        }
+                    </li>
+                }
+                </ul>
+            }
+        </div>
+    </div>
+}
+
+<h2 class="seccion-titulo" id="fichadas">Fichadas y novedades</h2>
+@* Solo en papel: que planilla es, cuando se imprimio y quien. *@
+<div class="solo-imprimir mb-2">Planilla de fichadas de <strong>@(Model.Desde.ToString("MMMM")[..1].ToUpper() + Model.Desde.ToString("MMMM 'de' yyyy")[1..])</strong> · impresa el @DateTime.Now.ToString("dd/MM/yyyy HH:mm") por @User.Identity?.Name</div>
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+    <a class="btn btn-outline-secondary no-imprimir" asp-route-id="@e.Id" asp-route-mes="@anterior" asp-fragment="fichadas">&larr; Mes anterior</a>
+    <span class="fs-5 fw-semibold text-capitalize no-imprimir">@Model.Desde.ToString("MMMM yyyy")</span>
+    @if (siguiente <= hoy.AddMonths(18))
+    {
+        <a class="btn btn-outline-secondary no-imprimir" asp-route-id="@e.Id" asp-route-mes="@siguiente.ToString("yyyy-MM")" asp-fragment="fichadas">Mes siguiente &rarr;</a>
+    }
+    <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1 no-imprimir" onclick="window.print()" title="Imprimir la planilla de fichadas de este mes"><partial name="_Icono" model="@("imprimir")" /> Imprimir</button>
+    <span class="ms-md-auto">Horas trabajadas en el mes: <strong>@(total / 60) h @((total % 60).ToString("00")) min</strong></span>
+    @if (revisar > 0)
+    {
+        <span class="estado problema"><partial name="_Icono" model="@("falta")" /> @revisar @(revisar == 1 ? "día para revisar" : "días para revisar")</span>
+    }
+    else
+    {
+        <span class="estado ok"><partial name="_Icono" model="@("ok")" /> Todo en orden</span>
+    }
+</div>
+
+@if (Model.ConceptosDelMes.Count > 0)
+{
+    int pendientes = Model.Horas.Values.Count(h => h.Incompleto);
+    int nocturnas = Model.Horas.Values.Sum(h => h.MinutosNocturnos);
+    <div class="bloque d-flex flex-wrap align-items-center gap-4 py-3">
+        <strong>A liquidar en el mes:</strong>
+        @foreach (var c in Model.ConceptosDelMes)
+        {
+            <span class="total-concepto"><span class="valor">@LiquidacionHoras.Horas(Model.Horas.Values.Sum(h => h.Minutos(c.Id)))</span> @c.Etiqueta.Replace("Hs ", "")</span>
+        }
+        @if (nocturnas > 0)
+        {
+            <span class="total-concepto" title="Plus nocturno: horas trabajadas en la franja nocturna, además de las normales y extras"><span class="valor">@LiquidacionHoras.Horas(nocturnas)</span> Nocturnas</span>
+        }
+        @if (pendientes > 0)
+        {
+            <span class="estado problema ms-md-auto"><partial name="_Icono" model="@("falta")" /> @pendientes @(pendientes == 1 ? "día sin calcular" : "días sin calcular"): falta una fichada</span>
+        }
+    </div>
+}
+@if (e.NoFicha)
+{
+    <div class="alert alert-info">No ficha: no usa reloj y no se le controla la asistencia. Sus novedades y vacaciones se cargan igual.</div>
+}
+<div class="tabla mb-2 planilla-fichadas">
+    <table class="table">
+        <thead><tr>@if (Model.PuedeNovedades) { <th class="elegir" title="Elegir días para cargarles una novedad juntos"><span class="visually-hidden">Elegir</span></th> }<th>Día</th><th>Entradas y salidas</th><th>Salidas durante el día</th><th class="num" title="Horas que tenía que trabajar según su horario">Teórico</th><th class="num">Trabajado</th><th class="num" title="Trabajado menos teórico; la deuda se descuenta de las extras siguientes">Diferencia</th><th>Estado</th>@if (Model.PuedeNovedades || Model.PuedeCorregir) { <th></th> }</tr></thead>
+        <tbody>
+        @foreach (var r in Model.Dias)
+        {
+            var iso = r.Fecha.ToString("yyyy-MM-dd");
+            var pestana = r.Estado is TipoEstado.Incompleto && Model.PuedeCorregir ? "fichada" : r.Estado is TipoEstado.SinJustificar ? "salida" : "novedad";
+            <tr class="@(r.Laborable ? "" : "no-laborable")" data-fecha="@iso">
+                @if (Model.PuedeNovedades)
+                {
+                    <td class="elegir"><input type="checkbox" class="form-check-input elegir-dia" value="@iso" aria-label="Elegir el @r.Fecha.ToString("dddd d")" /></td>
+                }
+                <td class="text-nowrap fw-semibold text-capitalize">@r.Fecha.ToString("ddd d")</td>
+                <td class="horario-dia">@await Html.PartialAsync("_Fichadas", (r, Model.PuedeCorregir))@if (r.Reduccion != null) { <div class="reduccion-dia" title="Jornada reducida: lo que trabaje de más es extra">@r.Reduccion</div> }</td>
+                <td class="salida-dia">
+                    @if (r.Dia != null)
+                    {
+                        foreach (var i in r.Dia.Intervalos)
+                        {
+                            <div>
+                                de @i.Desde.ToString("HH:mm") a @i.Hasta.ToString("HH:mm")
+                                @if (r.CubiertaEnParte(i))
+                                {
+                                    <span class="estado alerta py-0" title="El motivo cubre hasta cierta cantidad de horas">justificada hasta las @i.CubiertaHasta.ToString("HH:mm")</span>
+                                    if (Model.PuedeNovedades)
+                                    {
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-carga-dia data-empleado="@e.Id" data-nombre="@e.Apellido, @e.Nombre" data-fecha="@iso" data-mes="@Model.Mes" data-pestana="salida" data-ayuda="@r.AyudaCarga()" data-salida="@i.CubiertaHasta.ToString("HH:mm")">justificar el resto</button>
+                                    }
+                                }
+                                else if (i.Justificado) { <span class="estado ok py-0">justificada</span> }
+                                else if (Model.PuedeNovedades && r.SalidasSinJustificar.Contains(i))
+                                {
+                                    <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-carga-dia data-empleado="@e.Id" data-nombre="@e.Apellido, @e.Nombre" data-fecha="@iso" data-mes="@Model.Mes" data-pestana="salida" data-ayuda="@r.AyudaCarga()" data-salida="@i.Desde.ToString("HH:mm")">justificar</button>
+                                }
+                            </div>
+                        }
+                        foreach (var n in r.Dia.Fuera ?? [])
+                        {
+                            bool antes = r.Dia.Tramos[0].Entrada is { } en0 && n.Hasta <= en0.FechaHora.AddMinutes(Asistencia.Datos.Calculo.DiaFichado.MargenFueraMinutos);
+                            <div>@(antes ? "llegó después" : "se retiró antes"): de @n.Desde.ToString("HH:mm") a @n.Hasta.ToString("HH:mm") <span class="estado ok py-0">justificado</span></div>
+                        }
+                    }
+                </td>
+                @{ Model.Saldos.TryGetValue(r.Fecha, out var sd); bool pasado = r.Fecha <= hoy; }
+                <td class="num text-body-secondary">@(sd is { Teorico: > 0 } ? LiquidacionHoras.Horas(sd.Teorico) : "")</td>
+                <td class="num">
+                    @(r.Dia == null || r.Dia.MinutosTrabajados == 0 ? "" : $"{r.Dia.MinutosTrabajados / 60} h {r.Dia.MinutosTrabajados % 60:00} min")
+                    @if (Model.Horas.TryGetValue(r.Fecha, out var hd) && !hd.Incompleto)
+                    {
+                        <div class="desglose">
+                            @foreach (var c in Model.ConceptosDelMes.Where(c => hd.Minutos(c.Id) > 0))
+                            {
+                                <span title="@c.Etiqueta">@LiquidacionHoras.Horas(hd.Minutos(c.Id)) @TextoHorario.Corto(c.Etiqueta)</span>
+                            }
+                            @if (hd.MinutosNocturnos > 0) { <span title="Horas nocturnas (plus aparte)">@LiquidacionHoras.Horas(hd.MinutosNocturnos) noct.</span> }
+                            @if (hd.MinutosSinHorario > 0) { <span class="text-warning-emphasis" title="Trabajó un día sin horario: revisar cómo se paga">@LiquidacionHoras.Horas(hd.MinutosSinHorario) sin horario</span> }
+                        </div>
+                    }
+                </td>
+                <td class="num">
+                    @if (sd != null && sd.Compensable && (sd.CubiertoSemana > 0 || sd.Debe > 0))
+                    {
+                        <span class="@(sd.Debe > 0 ? "text-danger" : "")">−@LiquidacionHoras.Horas(sd.CubiertoSemana + sd.Debe)</span>
+                        @if (sd.CubiertoSemana > 0) { <div class="desglose" title="Día compensable: lo que no trabajó se descuenta de las extras de esa semana (en Cronos, hDsto)">compensado con extras de la semana</div> }
+                        @if (sd.Debe > 0) { <div class="desglose text-danger" title="Las extras de la semana no alcanzaron: queda como deuda">debe @LiquidacionHoras.Horas(sd.Debe)</div> }
+                    }
+                    else if (sd != null && pasado && sd.Falta && sd.Debe > 0)
+                    {
+                        <span class="text-danger">−@LiquidacionHoras.Horas(sd.Debe)</span>
+                        <div class="desglose text-danger" title="Falta sin justificar: si presenta certificado, cargalo y deja de ser deuda">debe @LiquidacionHoras.Horas(sd.Debe) (falta)</div>
+                    }
+                    else if (sd != null && pasado && sd.Horas is { Incompleto: false } && (sd.Teorico > 0 || sd.Trabajado > 0))
+                    {
+                        int dif = sd.Trabajado - sd.Teorico;
+                        <span class="@(sd.Debe > 0 ? "text-danger" : dif > 0 ? "text-success" : "")">@(dif == 0 ? "0:00" : (dif > 0 ? "+" : "−") + LiquidacionHoras.Horas(Math.Abs(dif)))</span>
+                        @if (sd.Debe > 0) { <div class="desglose text-danger">debe @LiquidacionHoras.Horas(sd.Debe)</div> }
+                        @if (sd.Compensado > 0) { <div class="desglose" title="Extras de este día que cubrieron deuda de días anteriores: no se pagan">cubre @LiquidacionHoras.Horas(sd.Compensado) de deuda</div> }
+                        @if (sd.ParaCompensable > 0) { <div class="desglose" title="Extras de este día que cubrieron el sábado compensable de la semana: no se pagan">@LiquidacionHoras.Horas(sd.ParaCompensable) para el sábado</div> }
+                    }
+                </td>
+                <td>
+                    @if (Model.PuedeNovedades && r.NovedadId != null && r.Estado is TipoEstado.Justificado or TipoEstado.FichoConNovedad && Model.Licencias.Any(n => n.Id == r.NovedadId))
+                    {
+                        var nv = Model.Licencias.First(n => n.Id == r.NovedadId);
+                        <button type="button" class="estado-boton" title="Corregir o anular esta novedad" data-editar-novedad="@nv.Id" data-motivo="@nv.JustificacionId" data-desde="@nv.Desde.ToString("yyyy-MM-dd")" data-hasta="@nv.Hasta.ToString("yyyy-MM-dd")" data-obs="@nv.Observacion" data-compartida="@(nv.Empleados.Count > 1 ? "1" : "0")" data-historial="@string.Join("\n", Model.HistorialPorNovedad[nv.Id])"><partial name="_Estado" model="r" /></button>
+                    }
+                    else if ((Model.PuedeNovedades && r.Estado == TipoEstado.SinJustificar) || (Model.PuedeCorregir && r.Estado == TipoEstado.Incompleto))
+                    {
+                        <button type="button" class="estado-boton" title="@(r.Estado == TipoEstado.SinJustificar ? "Justificar la salida" : "Completar la fichada que falta")" data-carga-dia data-empleado="@r.Empleado.Id" data-nombre="@r.Empleado.Apellido, @r.Empleado.Nombre" data-fecha="@r.Fecha.ToString("yyyy-MM-dd")" data-pestana="@(r.Estado == TipoEstado.SinJustificar ? "salida" : "fichada")" data-ayuda="@r.AyudaCarga()"><partial name="_Estado" model="r" /></button>
+                    }
+                    else
+                    {
+                        <partial name="_Estado" model="r" />
+                    }
+                </td>
+                @if (Model.PuedeNovedades || Model.PuedeCorregir)
+                {
+                    <td class="text-end">
+                        <button type="button" class="btn btn-sm @(r.EsProblema ? "btn-outline-primary" : "btn-light") boton-cargar" data-carga-dia data-empleado="@e.Id" data-nombre="@e.Apellido, @e.Nombre" data-fecha="@iso" data-mes="@Model.Mes" data-pestana="@pestana" data-ayuda="@r.AyudaCarga()" title="Cargar una novedad, una fichada o una salida en este día">+ Cargar</button>
+                    </td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (Model.PuedeNovedades)
+{
+    <div class="barra-eleccion" id="barraEleccion" hidden>
+        <span id="barraTexto"></span>
+        <button type="button" class="btn btn-primary" id="barraCargar">Cargar una novedad a estos días</button>
+        <button type="button" class="btn btn-link text-white" id="barraLimpiar">Cancelar</button>
+    </div>
+}
+@if (Model.PuedeNovedades)
+{
+    <div class="modal fade" id="editarNovedad" tabindex="-1" aria-labelledby="editarNovedadTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-fullscreen-sm-down">
+            <form method="post" asp-page-handler="EditarLicencia" asp-route-mes="@Model.Mes" class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="editarNovedadTitulo">Corregir la novedad</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <input type="hidden" name="novedadId" id="enId" />
+                    <div class="col-12">
+                        <label class="form-label" for="enMotivo">Motivo</label>
+                        <select name="justificacionId" id="enMotivo" required class="form-select">
+                            @foreach (var j in Model.Justificaciones)
+                            {
+                                <option value="@j.Id">@EstadoDia.Capitalizar(j.Descripcion)@(j.PagaHoras ? "" : " (sin goce)")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6"><label class="form-label" for="enDesde">Desde</label><input type="date" name="desde" id="enDesde" required class="form-control" /></div>
+                    <div class="col-6"><label class="form-label" for="enHasta">Hasta (inclusive)</label><input type="date" name="hasta" id="enHasta" required class="form-control" /></div>
+                    <div class="col-12 opciones-rapidas" id="enCorrer">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-correr="-1">&larr; Un día antes</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-correr="1">Un día después &rarr;</button>
+                    </div>
+                    <div class="col-12"><label class="form-label" for="enObs">Comentario (opcional)</label><input name="observacion" id="enObs" maxlength="150" class="form-control" /></div>
+                    <p class="ayuda col-12 mb-0" id="enCompartida" hidden>Esta novedad de Cronos incluye a otras personas: el cambio se aplica solo a esta persona.</p>
+                    <div class="col-12">
+                        <div class="form-label mb-1">Historial</div>
+                        <ul class="ayuda mb-0 ps-3" id="enHistorial"></ul>
+                    </div>
+                    <p class="ayuda col-12 mb-0">Queda registrado quién la corrigió y cómo estaba antes.</p>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-link" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary">Guardar</button></div>
+            </form>
+        </div>
+    </div>
+}
+@if (Model.PuedeNovedades || Model.PuedeCorregir)
+{
+    <partial name="_CargaDia" model="(Model.Justificaciones, Model.PuedeCorregir, Model.PuedeNovedades)" />
+}
+@{
+    // Hasta hoy; el dia de hoy cuenta recien cuando esta completo.
+    var saldoMes = Model.Saldos.Values.Where(x => x.Fecha < hoy || (x.Fecha == hoy && x.Horas is { Incompleto: false })).OrderBy(x => x.Fecha).ToList();
+}
+@if (saldoMes.Count > 0)
+{
+    int teo = saldoMes.Where(x => x.Horas is not { Incompleto: true }).Sum(x => x.Teorico), tra = saldoMes.Sum(x => x.Trabajado);
+    int deudaInicio = saldoMes[0].DeudaAntes, deudaHoy = saldoMes[^1].DeudaDespues;
+    int generada = saldoMes.Sum(x => x.Debe), cubierta = saldoMes.Sum(x => x.Compensado);
+    var faltas = saldoMes.Where(x => x.Falta && x.Debe > 0).ToList();
+    var usadas = saldoMes.SelectMany(x => x.ExtrasUsadas).GroupBy(x => x.Key).Select(g => (Concepto: g.Key, Minutos: g.Sum(x => x.Value))).ToList();
+    <div class="bloque saldo-horas">
+        <h2 class="h6 mb-3">Saldo de horas <span class="ayuda fw-normal">(corre desde el @Model.SaldoDesde?.ToString("dd/MM/yyyy"); hasta hoy)</span></h2>
+        <div class="d-flex flex-wrap gap-4">
+            <div><div class="ayuda">Teórico</div><div class="fs-5 fw-semibold">@(LiquidacionHoras.Horas(teo) is { Length: > 0 } t1 ? t1 : "0:00")</div></div>
+            <div><div class="ayuda">Trabajado</div><div class="fs-5 fw-semibold">@(LiquidacionHoras.Horas(tra) is { Length: > 0 } t2 ? t2 : "0:00")</div></div>
+            <div><div class="ayuda">Diferencia</div><div class="fs-5 fw-semibold @(tra - teo < 0 ? "text-danger" : "text-success")">@(tra - teo == 0 ? "0:00" : (tra - teo > 0 ? "+" : "−") + LiquidacionHoras.Horas(Math.Abs(tra - teo)))</div>
+                @if (faltas.Count > 0) { <div class="desglose">incluye @faltas.Count @(faltas.Count == 1 ? "falta" : "faltas") sin justificar (@LiquidacionHoras.Horas(faltas.Sum(x => x.Teorico)))</div> }</div>
+            <div class="border-start ps-4"><div class="ayuda">Deuda que traía</div><div class="fs-5 fw-semibold">@(deudaInicio > 0 ? LiquidacionHoras.Horas(deudaInicio) : "—")</div></div>
+            <div><div class="ayuda">Deuda del mes</div><div class="fs-5 fw-semibold">@(generada > 0 ? LiquidacionHoras.Horas(generada) : "—")</div></div>
+            <div><div class="ayuda">Cubierta con extras</div><div class="fs-5 fw-semibold">@(cubierta > 0 ? LiquidacionHoras.Horas(cubierta) : "—")</div>
+                @if (usadas.Count > 0) { <div class="desglose">@string.Join(" · ", usadas.Select(u => $"{LiquidacionHoras.Horas(u.Minutos)} {TextoHorario.Corto(Model.ConceptosNombre(u.Concepto))}")) sin pagar</div> }</div>
+            <div class="border-start ps-4"><div class="ayuda">Deuda acumulada</div><div class="fs-5 fw-semibold @(deudaHoy > 0 ? "text-danger" : "text-success")">@(deudaHoy > 0 ? LiquidacionHoras.Horas(deudaHoy) : "Sin deuda")</div></div>
+        </div>
+        <div class="ayuda mt-2">Lo que falta en un día trabajado queda como deuda y se descuenta de las extras siguientes antes de pagarlas (primero las del 50; una hora al 100 cubre dos). Una falta sin justificar suma su jornada a la deuda; si después se carga el certificado, deja de contar. La deuda pasa al mes siguiente.</div>
+    </div>
+}
+<p class="ayuda mb-4 no-imprimir">
+    Tocá <strong>+ Cargar</strong> en un día para cargarle una novedad, una fichada olvidada o una salida.
+    Para varios días a la vez (por ejemplo, unas vacaciones), marcalos con la casilla de la izquierda; con Mayús se marca un rango.
+    Las horas en amarillo fueron agregadas a mano.
+    @if (Model.PuedeCorregir) { <text>Para anular una fichada equivocada, tocá la <strong>×</strong> al lado de la hora: se deja de contar, pero la original queda guardada.</text> }
+</p>
+
+@if (Model.Licencias.Count > 0)
+{
+    <div class="bloque">
+        <h2 class="h5">Novedades del mes</h2>
+        <ul class="list-unstyled mb-0">
+        @foreach (var n in Model.Licencias)
+        {
+            int dias = n.Hasta.DayNumber - n.Desde.DayNumber + 1;
+            <li class="py-1 @(n.AnuladaEn != null ? "text-decoration-line-through text-muted" : "")">
+                <strong>@EstadoDia.Capitalizar(n.Justificacion?.Descripcion ?? n.Descripcion)</strong>:
+                @(dias == 1 ? $"el {n.Desde:dd/MM}" : $"del {n.Desde:dd/MM} al {n.Hasta:dd/MM} ({dias} días)")@(n.DiasSemana == "1111100" ? ", solo lunes a viernes" : "")
+                @(n.Observacion != null ? $"— {n.Observacion}" : "")
+                <span class="ayuda">(@(n.CronosId != null ? (n.SincronizaCronos ? "cargada en Cronos" : "de Cronos, corregida en Asis") : $"cargó {n.Usuario}"))</span>
+                @if (Model.PuedeNovedades && Model.ComprobantesPorNovedad.TryGetValue(n.Id, out var comps))
+                {
+                    foreach (var (adjId, adjNombre) in comps)
+                    {
+                        <a class="ms-2 small" asp-page-handler="Comprobante" asp-route-adjuntoId="@adjId" target="_blank" title="@adjNombre">📎 ver comprobante</a>
+                    }
+                }
+                else if (n.AnuladaEn == null && n.Justificacion?.PideComprobante == true)
+                {
+                    <span class="estado atencion ms-2">Falta el comprobante</span>
+                }
+                @if (Model.PuedeNovedades && n.AnuladaEn == null)
+                {
+                    <button type="button" class="btn btn-link btn-sm p-0 ms-2" data-editar-novedad="@n.Id" data-motivo="@n.JustificacionId" data-desde="@n.Desde.ToString("yyyy-MM-dd")" data-hasta="@n.Hasta.ToString("yyyy-MM-dd")" data-obs="@n.Observacion" data-compartida="@(n.Empleados.Count > 1 ? "1" : "0")" data-historial="@string.Join("\n", Model.HistorialPorNovedad[n.Id])">corregir</button>
+                    <form method="post" asp-page-handler="AdjuntarComprobante" asp-route-mes="@Model.Mes" enctype="multipart/form-data" class="d-inline">
+                        <input type="hidden" name="novedadId" value="@n.Id" />
+                        <label class="btn btn-link btn-sm p-0 ms-2 mb-0">adjuntar comprobante<input type="file" name="comprobante" accept="@Comprobantes.Aceptados" hidden onchange="this.form.submit()" /></label>
+                    </form>
+                    <form method="post" asp-page-handler="AnularLicencia" asp-route-mes="@Model.Mes" class="d-inline" onsubmit="return confirm('¿Anular esta novedad? Los días vuelven a pedir fichadas.')">
+                        <input type="hidden" name="novedadId" value="@n.Id" />
+                        <button class="btn btn-link btn-sm p-0 ms-2">anular</button>
+                    </form>
+                }
+            </li>
+        }
+        </ul>
+    </div>
+}
+
+@if (Model.NovedadesHorarias.Count > 0)
+{
+    <div class="bloque">
+        <h2 class="h5">Salidas justificadas del mes</h2>
+        <ul class="list-unstyled mb-0">
+        @foreach (var n in Model.NovedadesHorarias)
+        {
+            <li class="py-1 @(n.AnuladaEn != null ? "text-decoration-line-through text-muted" : "")">
+                <strong class="text-capitalize">@n.Desde.ToString("ddd d/MM")</strong>, de @n.Desde.ToString("HH:mm") a @n.Hasta.ToString("HH:mm"):
+                @n.Justificacion?.Descripcion @(n.Observacion != null ? $"— {n.Observacion}" : "")
+                <span class="ayuda">(cargó @n.Usuario)</span>
+                @if (Model.PuedeNovedades && n.AnuladaEn == null)
+                {
+                    <form method="post" asp-page-handler="AnularNovedad" asp-route-mes="@Model.Mes" class="d-inline">
+                        <input type="hidden" name="novedadId" value="@n.Id" />
+                        <button class="btn btn-link btn-sm p-0 ms-2">quitar</button>
+                    </form>
+                }
+            </li>
+        }
+        </ul>
+    </div>
+}
+
+@if (Model.Ajustes.Count > 0)
+{
+    <div class="bloque no-imprimir">
+        <h2 class="h5">Historial de correcciones</h2>
+        <p class="ayuda">Todo cambio en las fichadas queda registrado acá.</p>
+        <div class="tabla">
+            <table class="table mb-0">
+                <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué se hizo</th><th>Motivo</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var a in Model.Ajustes)
+                {
+                    <tr class="@(a.AnuladoEn != null ? "text-decoration-line-through text-muted" : "")">
+                        <td class="text-nowrap">@a.CreadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@a.Usuario</td>
+                        <td>@(a.Tipo == TipoAjuste.Alta ? $"Agregó una fichada el {a.FechaHora:dd/MM} a las {a.FechaHora:HH:mm}" : "Anuló una fichada")</td>
+                        <td>@a.Motivo @(a.AnuladoEn != null ? $" (deshecho por {a.AnuladoPor})" : "")</td>
+                        <td>
+                            @if (Model.PuedeCorregir && a.AnuladoEn == null)
+                            {
+                                <form method="post" asp-page-handler="DeshacerAjuste" asp-route-mes="@Model.Mes" class="d-inline"
+                                      data-pedir-motivo data-titulo="Deshacer esta corrección" data-texto="La fichada vuelve a quedar como estaba antes de la corrección.">
+                                    <input type="hidden" name="ajusteId" value="@a.Id" />
+                                    <input type="hidden" name="Motivo" />
+                                    <button class="btn btn-link btn-sm p-0">deshacer</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@* Solo en papel: firma de la persona. *@
+<div class="solo-imprimir firma-planilla">
+    <div><span></span>Firma</div>
+    <div><span></span>Aclaración</div>
+    <div><span></span>Fecha</div>
+</div>
+
+@section Scripts {
+<script>
+    // Formularios de la ficha (tarjeta, bloqueo, traslado, baja, datos, horario): uno a la vez. Al abrir uno se cierran
+    // los demas y se lo muestra; si no, quedaba abierto mas abajo, fuera de la vista, y parecia que el menu no hacia nada.
+    (function () {
+        const paneles = ['tarjeta', 'bloquear', 'cambiarSector', 'trasladar', 'darDeBaja', 'datosEmpleado', 'cambiarHorario']
+            .map(id => document.getElementById(id)).filter(p => p);
+        paneles.forEach(p => {
+            p.addEventListener('show.bs.collapse', () => paneles.filter(o => o !== p && o.classList.contains('show'))
+                .forEach(o => bootstrap.Collapse.getOrCreateInstance(o, { toggle: false }).hide()));
+            // Despues de que terminen de cerrarse los otros (si estaban arriba, al cerrarse lo correrian de lugar).
+            p.addEventListener('shown.bs.collapse', () => setTimeout(() => p.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400));
+        });
+    })();
+</script>
+<script>
+    // Traslado: sectores y horarios del destino (o de todas las asignaciones).
+    (function () {
+        var destino = document.getElementById('trAsignacion'); if (!destino) return;
+        function filtrar() {
+            ['trSector', 'trHorario'].forEach(function (id) {
+                var sel = document.getElementById(id);
+                Array.prototype.forEach.call(sel.options, function (o) {
+                    var a = o.getAttribute('data-asignacion');
+                    o.hidden = o.value !== '' && destino.value !== '' && a !== '' && a !== null && a !== destino.value;
+                });
+                if (sel.selectedOptions[0] && sel.selectedOptions[0].hidden) sel.value = '';
+            });
+        }
+        destino.addEventListener('change', filtrar);
+        filtrar();
+    })();
+</script>
+<script>
+    // Elegir varios dias de la grilla (con Mayus, un rango) y cargarles una novedad juntos.
+    (function () {
+        var barra = document.getElementById('barraEleccion'); if (!barra) return;
+        var casillas = Array.prototype.slice.call(document.querySelectorAll('.elegir-dia'));
+        var ultima = null;
+        function elegidas() { return casillas.filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
+        function actualizar() {
+            var f = elegidas();
+            casillas.forEach(function (c) { c.closest('tr').classList.toggle('elegida', c.checked); });
+            barra.hidden = f.length === 0;
+            document.getElementById('barraTexto').textContent = f.length === 1 ? '1 día elegido' : f.length + ' días elegidos';
+        }
+        casillas.forEach(function (c, i) {
+            c.addEventListener('click', function (e) {
+                if (e.shiftKey && ultima !== null) {
+                    var a = Math.min(ultima, i), b = Math.max(ultima, i);
+                    for (var k = a; k <= b; k++) casillas[k].checked = c.checked;
+                }
+                ultima = i; actualizar();
+            });
+        });
+        document.getElementById('barraLimpiar').addEventListener('click', function () { casillas.forEach(function (c) { c.checked = false; }); actualizar(); });
+        document.getElementById('barraCargar').addEventListener('click', function () {
+            abrirCargaDia({ empleado: '@e.Id', nombre: '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(e.Apellido + ", " + e.Nombre))', fechas: elegidas(), mes: '@Model.Mes' });
+        });
+    })();
+    // Corregir una novedad: se abre desde la lista del mes o tocando la novedad en la grilla.
+    (function () {
+        var el = document.getElementById('editarNovedad'); if (!el) return;
+        var ventana = new bootstrap.Modal(el);
+        var desde = document.getElementById('enDesde'), hasta = document.getElementById('enHasta');
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-editar-novedad]'); if (!b) return;
+            document.getElementById('enId').value = b.dataset.editarNovedad;
+            document.getElementById('enMotivo').value = b.dataset.motivo || '';
+            desde.value = b.dataset.desde; hasta.value = b.dataset.hasta;
+            document.getElementById('enObs').value = (b.dataset.obs || '').replace(/ ?\(Corregida por .*\)$/, '').replace(/^Corregida por .*$/, '');
+            document.getElementById('enCompartida').hidden = b.dataset.compartida !== '1';
+            var historial = document.getElementById('enHistorial'); historial.replaceChildren();
+            (b.dataset.historial || '').split('\n').filter(Boolean).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; historial.appendChild(li); });
+            ventana.show();
+        });
+        function correr(fecha, dias) { var d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + dias); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+        el.querySelectorAll('[data-correr]').forEach(function (b) {
+            b.addEventListener('click', function () { var n = parseInt(b.dataset.correr, 10); desde.value = correr(desde.value, n); hasta.value = correr(hasta.value, n); });
+        });
+    })();
+    // Cambiar de sector: ofrecer el horario habitual del sector, si tiene.
+    (function () {
+        var sel = document.getElementById('csSector'); if (!sel) return;
+        sel.addEventListener('change', function () {
+            var h = sel.options[sel.selectedIndex].dataset.horario || '';
+            document.getElementById('csConHorario').hidden = !h;
+            document.getElementById('csHorario').disabled = !h;
+            document.getElementById('csHorarioNombre').textContent = h;
+        });
+    })();
+    // Cambiar horario: pedir el inicio del ciclo solo si el horario elegido es rotativo.
+    (function () {
+        var sel = document.getElementById('hoHorario'); if (!sel) return;
+        function ver() { var o = sel.options[sel.selectedIndex]; document.getElementById('hoRotacion').hidden = !(o && o.dataset.rotativo === '1'); }
+        sel.addEventListener('change', ver); ver();
+    })();
+</script>
+}

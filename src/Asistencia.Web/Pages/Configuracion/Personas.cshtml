@@ -1,0 +1,22 @@
+@page
+@model Asistencia.Web.Pages.Configuracion.PersonasModel
+@{ ViewData["Title"] = Model.Titulo; var mes = DateTime.Today.ToString("yyyy-MM"); }
+<a asp-page="@Model.VolverA" class="volver" data-volver>&larr; Volver</a>
+<div class="titulo-pagina">@Model.Titulo</div>
+<div class="subtitulo">@Model.Personas.Count @(Model.Personas.Count == 1 ? "persona activa" : "personas activas"). Tocá un nombre para ver sus fichadas.</div>
+<div class="tabla">
+    <table class="table table-hover">
+        <thead><tr><th>Apellido y nombre</th><th>Legajo</th><th>Sector</th><th>Ingreso</th></tr></thead>
+        <tbody>
+        @foreach (var e in Model.Personas)
+        {
+            <tr>
+                <td><a asp-page="/Empleado" asp-route-id="@e.Id" asp-route-mes="@mes" class="fw-semibold">@e.Apellido, @e.Nombre</a></td>
+                <td>@e.Legajo</td>
+                <td>@e.Seccion?.Descripcion</td>
+                <td>@if (e.FechaIngreso is DateOnly fi) { @fi.ToString("dd/MM/yyyy") } else if (e.FechaAlta is DateOnly fa) { <span class="ayuda small" title="El ingreso real todavía no está cargado">alta en Cronos @fa.ToString("dd/MM/yyyy")</span> }</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

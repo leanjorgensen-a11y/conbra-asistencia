@@ -1,0 +1,34 @@
+@page
+@model IngresarModel
+@inject Asistencia.Datos.ConfiguracionSistema Configuracion
+@{ ViewData["Title"] = "Ingresar"; ViewData["PantallaCompleta"] = true; var cfg = await Configuracion.ObtenerAsync(); }
+@* Pantalla de ingreso como la del WMS: foto a pantalla completa (la portada de Configuracion, o la de fabrica),
+   un velo oscuro y el formulario al medio. Arriba, la empresa en texto (o el producto, si dice algo: puede ser "..."). *@
+<div class="ingreso">
+    <img class="ingreso-foto" src="@(cfg.PortadaBase64 != null ? "/Marca?handler=Portada" : "/img/ingreso.jpg")" alt="" />
+    <div class="ingreso-velo"></div>
+    <div class="ingreso-contenido">
+        <div class="ingreso-caja">
+            @{
+                var producto = cfg.NombreProducto.Any(char.IsLetterOrDigit) ? cfg.NombreProducto : null;
+                var empresa = string.IsNullOrWhiteSpace(cfg.NombreEmpresa) ? null : cfg.NombreEmpresa.Trim();
+            }
+            <h1 class="ingreso-titulo">@(empresa ?? producto)</h1>
+            <p class="ingreso-empresa">@(empresa != null ? producto : null)</p>
+            <form method="post" class="bloque mb-0">
+                <div asp-validation-summary="All" class="text-danger mb-2"></div>
+                <div class="mb-3">
+                    <label asp-for="Usuario" class="form-label">Usuario</label>
+                    <input asp-for="Usuario" class="form-control" autofocus autocomplete="username" />
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Clave" class="form-label">Clave</label>
+                    <input asp-for="Clave" class="form-control" autocomplete="current-password" />
+                </div>
+                <input type="hidden" asp-for="ReturnUrl" />
+                <button class="btn btn-primary w-100 mt-1">Ingresar</button>
+                <p class="ayuda text-center mt-3 mb-0">¿Olvidaste la clave? Pedile a un administrador que la cambie.</p>
+            </form>
+        </div>
+    </div>
+</div>

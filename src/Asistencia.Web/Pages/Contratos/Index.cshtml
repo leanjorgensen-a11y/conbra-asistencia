@@ -1,0 +1,173 @@
+@page
+@model Asistencia.Web.Pages.Contratos.IndexModel
+@using Asistencia.Datos.Entidades
+@{ ViewData["Title"] = "Contratos"; }
+<div class="titulo-pagina">Contratos</div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div class="subtitulo">Vencimientos de períodos de prueba, eventuales y plazos fijos: qué hay que decidir, consultar y evaluar. Todo RRHH ve lo mismo.</div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-bs-toggle="collapse" data-bs-target="#nuevoContrato"><partial name="_Icono" model="@("mas")" /> Nuevo contrato</button>
+        <a asp-page="Importar" class="btn btn-outline-primary">Importar planilla</a>
+    </div>
+</div>
+<div class="collapse @(Model.Persona != null ? "show" : "")" id="nuevoContrato">
+    <div class="bloque">
+        <h2 class="h6">Nuevo contrato: ¿para quién?</h2>
+        <form method="get" class="row g-2 align-items-end">
+            <input type="hidden" name="Solapa" value="@Model.Solapa" />
+            <div class="col-md-8"><input name="Persona" value="@Model.Persona" placeholder="Apellido, nombre o legajo" class="form-control" autofocus="@(Model.Persona != null)" /></div>
+            <div class="col-md-4"><button class="btn btn-outline-primary w-100">Buscar</button></div>
+        </form>
+        @if (Model.Persona != null)
+        {
+            if (Model.Encontrados.Count == 0)
+            {
+                <p class="ayuda mt-2 mb-0">No hay personas activas con ese apellido o legajo. Si es un ingreso nuevo, dalo de alta en <a asp-page="/EmpleadoAlta">Empleados → Alta de empleado</a> (ahí se carga también el contrato).</p>
+            }
+            else
+            {
+                <ul class="list-unstyled mt-2 mb-0">
+                    @foreach (var (emp, tiene) in Model.Encontrados)
+                    {
+                        <li class="py-1">
+                            <a asp-page="Ficha" asp-route-id="@emp.Id" class="fw-semibold">@emp.Apellido, @emp.Nombre</a>
+                            <span class="ayuda">· legajo @emp.Legajo · @emp.Seccion?.Descripcion</span>
+                            @if (tiene) { <span class="estado info ms-1">ya tiene contrato</span> } else { <a asp-page="Ficha" asp-route-id="@emp.Id" class="btn btn-sm btn-outline-primary ms-2">Cargar contrato</a> }
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    @foreach (var (clave, nombre) in Asistencia.Web.Pages.Contratos.IndexModel.Solapas)
+    {
+        int n = Model.Cantidades.GetValueOrDefault(clave);
+        <a class="chip @(Model.Solapa == clave ? "elegido" : "")" asp-route-Solapa="@clave" asp-route-Buscar="@Model.Buscar" asp-route-Sector="@Model.Sector" asp-route-Modalidad="@Model.Modalidad">
+            @nombre <strong class="ms-1">@n</strong>
+        </a>
+    }
+</div>
+
+<form method="get" class="bloque row g-3 align-items-end">
+    <input type="hidden" name="Solapa" value="@Model.Solapa" />
+    <div class="col-md-4"><label class="form-label">Buscar</label><input name="Buscar" value="@Model.Buscar" placeholder="Apellido, nombre o legajo" class="form-control" /></div>
+    <div class="col-md-3">
+        <label class="form-label">Sector</label>
+        <select name="Sector" class="form-select"><option value="">Todos</option>
+            @foreach (var s in Model.Sectores) { <option value="@s.Id" selected="@(Model.Sector == s.Id)">@s.Descripcion</option> }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label">Modalidad</label>
+        <select name="Modalidad" class="form-select"><option value="">Todas</option>
+            @foreach (var (k, v) in ModalidadContrato.Nombres) { <option value="@k" selected="@(Model.Modalidad == k)">@v</option> }
+        </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Ver</button></div>
+</form>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Legajo</th><th>Apellido y nombre</th><th>Sector</th><th>Modalidad</th><th>Ingreso</th><th>Vence</th><th>Estado</th><th>Consulta al encargado</th><th>Evaluación</th></tr></thead>
+        @* En "Todos", agrupado por mes de ingreso (lo mas reciente arriba), cada mes plegado; con un filtro aplicado se ven abiertos. *@
+        @{
+            bool agrupar = Model.Solapa == "todos" && Model.Filas.Count > 0;
+            bool abiertos = !string.IsNullOrWhiteSpace(Model.Buscar) || Model.Sector != null || !string.IsNullOrEmpty(Model.Modalidad);
+            var cultura = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+            var grupos = agrupar
+                ? Model.Filas.GroupBy(f => { var d = f.Empleado.Ingreso ?? f.Contrato.Inicio; return new DateOnly(d.Year, d.Month, 1); })
+                    .OrderByDescending(g => g.Key)
+                    .Select(g => ((DateOnly?)g.Key, g.OrderBy(f => f.Empleado.Ingreso ?? f.Contrato.Inicio).ThenBy(f => f.Empleado.Apellido).ToList())).ToList()
+                : [((DateOnly?)null, Model.Filas)];
+        }
+        @if (Model.Filas.Count == 0) { <tbody><tr><td colspan="9" class="sin-datos">No hay contratos en esta solapa.</td></tr></tbody> }
+        @foreach (var (mes, filasMes) in grupos)
+        {
+        if (mes is DateOnly m)
+        {
+            var texto = m.ToString("MMMM yyyy", cultura);
+            <tbody>
+                <tr class="fila-grupo">
+                    <td colspan="9">
+                        <button type="button" class="btn btn-link p-0 fw-semibold text-decoration-none grupo-mes" aria-expanded="@(abiertos ? "true" : "false")" data-grupo="mes-@m.ToString("yyyyMM")">
+                            <span class="flecha">@(abiertos ? "▾" : "▸")</span> Ingresos de @(char.ToUpper(texto[0]) + texto[1..])
+                        </button>
+                        <span class="ayuda ms-2">@filasMes.Count @(filasMes.Count == 1 ? "persona" : "personas")</span>
+                    </td>
+                </tr>
+            </tbody>
+        }
+        <tbody id="@(mes is DateOnly k ? "mes-" + k.ToString("yyyyMM") : null)" class="@(mes != null && !abiertos ? "d-none" : null)">
+        @foreach (var f in filasMes)
+        {
+            var c = f.Contrato;
+            <tr>
+                <td>@f.Empleado.Legajo</td>
+                <td><a asp-page="Ficha" asp-route-id="@f.Empleado.Id">@f.Empleado.Apellido, @f.Empleado.Nombre</a></td>
+                <td>@f.Empleado.Seccion?.Descripcion</td>
+                <td>@ModalidadContrato.Nombres.GetValueOrDefault(c.Modalidad)</td>
+                @* Ingreso real de la persona; si el contrato vigente arranca despues (paso a indeterminado, renovacion), se aclara. *@
+                <td class="text-nowrap">@((f.Empleado.Ingreso ?? c.Inicio).ToString("dd/MM/yyyy"))
+                    @if (f.Empleado.Ingreso is DateOnly ing && ing != c.Inicio) { <div class="ayuda small">contrato desde @c.Inicio.ToString("dd/MM/yyyy")</div> }</td>
+                <td class="text-nowrap">@f.Fin?.ToString("dd/MM/yyyy")</td>
+                <td><span class="estado @f.Estado.Tono">@f.Estado.Texto</span></td>
+                <td>
+                    @if (f.Consulta != null)
+                    {
+                        <span class="small @(f.Consulta.Clave == "pendiente" ? "text-warning-emphasis fw-semibold" : "ayuda")">@f.Consulta.Texto</span>
+                        @if (f.Consulta.Clave != "futura")
+                        {
+                            <form method="post" asp-page-handler="Marcar" class="d-inline ms-1"><input type="hidden" name="contrato" value="@c.Id" /><input type="hidden" name="que" value="consulta" /><input type="hidden" name="valor" value="@(c.Consultado ? "false" : "true")" />
+                                <input type="hidden" name="Solapa" value="@Model.Solapa" /><button class="btn btn-link btn-sm p-0">@(c.Consultado ? "deshacer" : "✓ hecha")</button></form>
+                        }
+                    }
+                </td>
+                <td>
+                    @if (f.Evaluacion != null)
+                    {
+                        <span class="small @(f.Evaluacion.Clave == "pendiente" ? "text-warning-emphasis fw-semibold" : "ayuda")">@f.Evaluacion.Texto</span>
+                        @if (f.Evaluacion.Clave != "futura")
+                        {
+                            <form method="post" asp-page-handler="Marcar" class="d-inline ms-1"><input type="hidden" name="contrato" value="@c.Id" /><input type="hidden" name="que" value="evaluacion" /><input type="hidden" name="valor" value="@(c.Evaluado ? "false" : "true")" />
+                                <input type="hidden" name="Solapa" value="@Model.Solapa" /><button class="btn btn-link btn-sm p-0">@(c.Evaluado ? "deshacer" : "✓ hecha")</button></form>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+        }
+    </table>
+</div>
+
+<details class="bloque mt-3">
+    <summary class="fw-semibold">Ajustes</summary>
+    <form method="post" asp-page-handler="Ajustes" class="row g-3 mt-1">
+        <input type="hidden" name="Solapa" value="@Model.Solapa" />
+        <div class="col-sm-6 col-lg-3"><label class="form-label">Aviso antes de vencer</label><div class="input-group"><input type="number" name="aviso" value="@Model.Reglas.AvisoDias" min="1" max="120" class="form-control" /><span class="input-group-text">días</span></div></div>
+        <div class="col-sm-6 col-lg-3"><label class="form-label">Aviso en plazo fijo</label><div class="input-group"><input type="number" name="avisoPlazoFijo" value="@Model.Reglas.AvisoPlazoFijoDias" min="1" max="120" class="form-control" /><span class="input-group-text">días</span></div></div>
+        <div class="col-sm-6 col-lg-3"><label class="form-label">Evaluación de desempeño</label><div class="input-group"><input type="number" name="evaluacion" value="@Model.Reglas.EvaluacionDias" min="1" max="365" class="form-control" /><span class="input-group-text">días del ingreso</span></div></div>
+        <div class="col-sm-6 col-lg-3"><label class="form-label">Período de prueba</label><div class="input-group"><input type="number" name="prueba" value="@Model.Reglas.PruebaDias" min="1" max="365" class="form-control" /><span class="input-group-text">días</span></div></div>
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="form-check"><input type="checkbox" name="evaluarIndeterminados" value="true" id="evInd" class="form-check-input" checked="@Model.Reglas.EvaluarIndeterminados" /><label for="evInd" class="form-check-label">Pedir la evaluación también a quien ingresa por tiempo indeterminado</label></div>
+            <button class="btn btn-outline-primary">Guardar ajustes</button>
+        </div>
+    </form>
+</details>
+
+@section Scripts {
+<script>
+    // Abre o pliega los contratos de un mes de ingreso (solapa Todos).
+    document.querySelectorAll('.grupo-mes').forEach(function (b) {
+        b.addEventListener('click', function () {
+            var cuerpo = document.getElementById(b.dataset.grupo), abrir = cuerpo.classList.contains('d-none');
+            cuerpo.classList.toggle('d-none', !abrir);
+            b.setAttribute('aria-expanded', abrir);
+            b.querySelector('.flecha').textContent = abrir ? '▾' : '▸';
+        });
+    });
+</script>
+}

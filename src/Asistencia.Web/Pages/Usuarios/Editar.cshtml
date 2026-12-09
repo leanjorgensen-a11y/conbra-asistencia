@@ -1,0 +1,59 @@
+@page
+@model Asistencia.Web.Pages.Usuarios.EditarModel
+@{ ViewData["Title"] = Model.EsNuevo ? "Nuevo usuario" : "Editar usuario"; }
+<a asp-page="Index" class="volver" data-volver>&larr; Volver a usuarios</a>
+<div class="titulo-pagina mb-3">@ViewData["Title"]</div>
+<form method="post" class="bloque row g-3" style="max-width: 900px">
+    <div asp-validation-summary="All" class="text-danger small col-12"></div>
+    <input type="hidden" asp-for="Id" />
+    <div class="col-md-4">
+        <label asp-for="NombreUsuario" class="form-label">Usuario</label>
+        <input asp-for="NombreUsuario" class="form-control" autocomplete="off" />
+    </div>
+    <div class="col-md-8">
+        <label asp-for="NombreCompleto" class="form-label">Nombre y apellido</label>
+        <input asp-for="NombreCompleto" class="form-control" />
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Perfil" class="form-label">Perfil</label>
+        <select asp-for="Perfil" class="form-select" asp-items="@(new SelectList(Perfiles.Todos))"></select>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Clave" class="form-label">@(Model.EsNuevo ? "Clave" : "Nueva clave (vacío = no cambiar)")</label>
+        <input asp-for="Clave" class="form-control" autocomplete="new-password" />
+        <div class="form-text">Mínimo 8 caracteres, con al menos un número.</div>
+    </div>
+    <div class="col-md-4 form-check mt-5 ps-5">
+        <input asp-for="Activo" class="form-check-input" />
+        <label asp-for="Activo" class="form-check-label">Activo</label>
+    </div>
+    <div class="col-12">
+        <label class="form-label">Asignaciones que puede ver y modificar <span class="text-muted small">(solo para RRHH; sin ninguna marcada, ve todas)</span></label>
+        <div class="d-flex flex-wrap gap-3">
+            @foreach (var a in Model.Asignaciones)
+            {
+                <div class="form-check">
+                    <input type="checkbox" name="AsignacionIds" value="@a.Id" id="a@(a.Id)" class="form-check-input" checked="@Model.AsignacionIds.Contains(a.Id)" />
+                    <label for="a@(a.Id)" class="form-check-label">@a.Nombre</label>
+                </div>
+            }
+        </div>
+        <div class="form-text">Administrador ve todo. Encargado y Consulta ven solo los sectores de abajo; Consulta, además, sin poder modificar nada.</div>
+    </div>
+    <div class="col-12">
+        <label class="form-label">Sectores que puede ver <span class="text-muted small">(solo para Encargado y Consulta)</span></label>
+        <div class="row">
+            @foreach (var s in Model.Secciones)
+            {
+                <div class="col-sm-6 col-md-4 form-check ps-5">
+                    <input type="checkbox" name="SeccionIds" value="@s.Id" id="s@(s.Id)" class="form-check-input" checked="@Model.SeccionIds.Contains(s.Id)" />
+                    <label for="s@(s.Id)" class="form-check-label small">@s.Descripcion @if (s.Asignacion != null) { <span class="text-muted">· @s.Asignacion.Nombre</span> }</label>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="col-12">
+        <button class="btn btn-primary">Guardar</button>
+        <a asp-page="Index" class="btn btn-link">Cancelar</a>
+    </div>
+</form>

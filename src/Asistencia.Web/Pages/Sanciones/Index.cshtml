@@ -1,0 +1,96 @@
+@page
+@model Asistencia.Web.Pages.Sanciones.IndexModel
+@using Asistencia.Datos.Entidades
+@{
+    ViewData["Title"] = "Sanciones";
+    string Tono(string tipo) => tipo switch { TipoSancion.Suspension => "problema", TipoSancion.Apercibimiento => "atencion", _ => "info" };
+}
+<div class="titulo-pagina">Sanciones</div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div class="subtitulo">Llamados de atención, apercibimientos y suspensiones, con su texto y el documento firmado. Los días de sanción se cargan solos en el fichero.</div>
+    <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-bs-toggle="collapse" data-bs-target="#nuevaSancion"><partial name="_Icono" model="@("mas")" /> Nueva sanción</button>
+</div>
+<div class="collapse @(Model.Persona != null ? "show" : "")" id="nuevaSancion">
+    <div class="bloque">
+        <h2 class="h6">Nueva sanción: ¿para quién?</h2>
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-8"><input name="Persona" value="@Model.Persona" placeholder="Apellido, nombre o legajo" class="form-control" autofocus="@(Model.Persona != null)" /></div>
+            <div class="col-md-4"><button class="btn btn-outline-primary w-100">Buscar</button></div>
+        </form>
+        @if (Model.Persona != null)
+        {
+            if (Model.Encontrados.Count == 0)
+            {
+                <p class="ayuda mt-2 mb-0">No hay personas activas con ese apellido o legajo.</p>
+            }
+            else
+            {
+                <ul class="list-unstyled mt-2 mb-0">
+                    @foreach (var emp in Model.Encontrados)
+                    {
+                        <li class="py-1">
+                            <a asp-page="Ficha" asp-route-id="@emp.Id" class="fw-semibold">@emp.Apellido, @emp.Nombre</a>
+                            <span class="ayuda">· legajo @emp.Legajo · @emp.Seccion?.Descripcion</span>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a class="chip @(Model.Ver == "vigentes" ? "elegido" : "")" asp-route-Ver="vigentes">Vigentes</a>
+    <a class="chip @(Model.Ver == "firmar" ? "elegido" : "")" asp-route-Ver="firmar">Pendientes de firma <strong>@Model.PendientesFirma</strong></a>
+    <a class="chip @(Model.Ver == "anuladas" ? "elegido" : "")" asp-route-Ver="anuladas">Anuladas</a>
+    <span class="ms-md-auto d-flex flex-wrap gap-2 align-items-center ayuda">
+        En el último año:
+        @foreach (var t in TipoSancion.Nombres) { <span class="estado @Tono(t.Key)">@Model.UltimoAnio.GetValueOrDefault(t.Key) @t.Value.ToLowerInvariant()</span> }
+    </span>
+</div>
+
+<form method="get" class="bloque row g-3 align-items-end">
+    <input type="hidden" name="Ver" value="@Model.Ver" />
+    <div class="col-md-4"><label class="form-label" for="buscar">Buscar</label><input id="buscar" name="Buscar" value="@Model.Buscar" placeholder="Apellido, nombre o legajo" class="form-control" /></div>
+    <div class="col-md-3">
+        <label class="form-label" for="tipo">Tipo</label>
+        <select id="tipo" name="Tipo" class="form-select">
+            <option value="">Todos</option>
+            @foreach (var t in TipoSancion.Nombres) { <option value="@t.Key" selected="@(Model.Tipo == t.Key)">@t.Value</option> }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label class="form-label" for="sector">Sector</label>
+        <select id="sector" name="Sector" class="form-select">
+            <option value="">Todos los sectores</option>
+            @foreach (var s in Model.Sectores) { <option value="@s.Id" selected="@(Model.Sector == s.Id)">@s.Descripcion</option> }
+        </select>
+    </div>
+    <div class="col-md-2"><button class="btn btn-primary w-100">Buscar</button></div>
+</form>
+
+<div class="tabla">
+    <table class="table">
+        <thead><tr><th>Fecha</th><th>Apellido y nombre</th><th>Sector</th><th>Tipo</th><th>Motivo</th><th>Días</th><th>Firma</th></tr></thead>
+        <tbody>
+        @foreach (var f in Model.Filas)
+        {
+            var s = f.Sancion;
+            <tr>
+                <td class="text-nowrap">@s.Fecha.ToString("dd/MM/yyyy")</td>
+                <td><a asp-page="Ficha" asp-route-id="@f.Empleado.Id">@f.Empleado.Apellido, @f.Empleado.Nombre</a><div class="ayuda small">Legajo @f.Empleado.Legajo</div></td>
+                <td>@f.Empleado.Seccion?.Descripcion</td>
+                <td><span class="estado @Tono(s.Tipo)">@TipoSancion.Nombres[s.Tipo]</span></td>
+                <td>@s.Motivo</td>
+                <td class="text-nowrap">@if (s.Dias > 0) { <text>@s.Dias · @s.Desde?.ToString("dd/MM") al @s.Hasta?.ToString("dd/MM")</text> }</td>
+                <td>
+                    @if (s.AnuladaEn != null) { <span class="estado problema">Anulada</span> }
+                    else if (f.Firmada) { <span class="estado ok">Firmada</span> }
+                    else { <span class="estado atencion">Pendiente</span> }
+                </td>
+            </tr>
+        }
+        @if (Model.Filas.Count == 0) { <tr><td colspan="7" class="sin-datos">No hay sanciones para mostrar.</td></tr> }
+        </tbody>
+    </table>
+</div>
